@@ -2665,7 +2665,7 @@ function EmailModule() {
           ✉️
         </div>
         <div>
-          <h3 className="font-bold text-base text-slate-900">Integrasi Email Service (Resend API)</h3>
+          <h3 className="font-bold text-base text-slate-900">Integrasi Email Service Google Workspace SMTP (OAuth2)</h3>
           <p className="text-xs text-slate-500">Status Otomasi Pengiriman Email Konfirmasi Tiket Jemaat</p>
         </div>
       </div>
