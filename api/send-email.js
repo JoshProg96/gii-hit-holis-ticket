@@ -87,7 +87,7 @@ export default async function handler(req, res) {
     });
 
     const info = await transporter.sendMail({
-      from: `"GII Holis Ticket" <${process.env.GOOGLE_EMAIL_USER}>`,
+      from: `"Panitia Natal GII Holis" <${process.env.GOOGLE_EMAIL_USER}>`,
       to: toEmail,
       subject: `[E-Tiket Resmi] Pendaftaran ${eventName} - ${name}`,
       html: htmlContent
