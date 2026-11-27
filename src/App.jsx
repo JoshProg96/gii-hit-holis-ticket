@@ -2682,7 +2682,7 @@ function EmailModule() {
         </div>
 
         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1 font-mono text-[11px]">
-          <div><strong>Domain Pengirim:</strong> onboarding@resend.dev</div>
+          <div><strong>Domain Pengirim:</strong> joshuamerian@tmindonesia.com</div>
           <div><strong>API Key Status:</strong> Secured via Vercel Serverless (RESEND_API_KEY)</div>
         </div>
       </div>
