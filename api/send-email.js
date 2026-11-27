@@ -1,3 +1,5 @@
+import nodemailer from 'nodemailer';
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -9,7 +11,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Email tujuan wajib diisi' });
   }
 
-  // Generate tampilan list tiket QR Maksimal & Aman Scan
   const ticketItemsHtml = tickets.map((t, idx) => `
     <div style="background-color: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 18px 12px; margin-bottom: 16px; text-align: center;">
       <p style="margin: 0 0 4px 0; font-size: 11px; color: #64748b; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px;">
@@ -19,7 +20,6 @@ export default async function handler(req, res) {
         ${t.name}
       </h3>
       
-      <!-- Container QR Code Terisolasi (Anti-Cut Off) -->
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
         <tr>
           <td align="center">
@@ -32,7 +32,6 @@ export default async function handler(req, res) {
         </tr>
       </table>
 
-      <!-- Kode Tiket Backup Manual -->
       <div style="margin-top: 12px;">
         <span style="font-family: monospace; font-weight: bold; color: #0d9488; font-size: 13px; background-color: #f1f5f9; padding: 6px 14px; border-radius: 6px; display: inline-block; letter-spacing: 1px;">
           ${t.ticket_id}
@@ -76,23 +75,27 @@ export default async function handler(req, res) {
   `;
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`
-      },
-      body: JSON.stringify({
-        from: 'GII Holis Ticket <onboarding@resend.dev>',
-        to: [toEmail],
-        subject: `[E-Tiket Resmi] Pendaftaran ${eventName} - ${name}`,
-        html: htmlContent
-      })
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        type: 'OAuth2',
+        user: process.env.GOOGLE_EMAIL_USER,
+        clientId: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        refreshToken: process.env.GOOGLE_REFRESH_TOKEN
+      }
     });
 
-    const data = await response.json();
-    return res.status(200).json(data);
+    const info = await transporter.sendMail({
+      from: `"GII Holis Ticket" <${process.env.GOOGLE_EMAIL_USER}>`,
+      to: toEmail,
+      subject: `[E-Tiket Resmi] Pendaftaran ${eventName} - ${name}`,
+      html: htmlContent
+    });
+
+    return res.status(200).json({ success: true, messageId: info.messageId });
   } catch (error) {
+    console.error('Google OAuth2 Mail Error:', error);
     return res.status(500).json({ error: error.message });
   }
 }
