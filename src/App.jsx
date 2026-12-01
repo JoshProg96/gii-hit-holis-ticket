@@ -14,6 +14,112 @@ import PublicTicketPage, {
 } from './components/PublicTicketPage';
 
 // ==========================================
+// HELPER: TIME RANGE PICKER (JAM 00-23 & MENIT 00-59 + SELESAI)
+// ==========================================
+const HOURS_LIST = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+function parseTimeRangeString(str) {
+  const defaultVal = { startHour: '07', startMin: '30', endHour: '10', endMin: '00' };
+  if (!str) return defaultVal;
+  const cleaned = str.replace(/\s*WIB\s*$/i, '').trim();
+  const parts = cleaned.split(/\s*-\s*/);
+  if (parts.length < 2) return defaultVal;
+
+  const [sh, sm] = parts[0].split(/[:.]/);
+  const startHour = HOURS_LIST.includes(sh) ? sh : '07';
+  const startMin = MINUTES_LIST.includes(sm) ? sm : '30';
+
+  if (/selesai/i.test(parts[1])) {
+    return { startHour, startMin, endHour: 'SELESAI', endMin: '00' };
+  }
+
+  const [eh, em] = parts[1].split(/[:.]/);
+  const endHour = HOURS_LIST.includes(eh) ? eh : '10';
+  const endMin = MINUTES_LIST.includes(em) ? em : '00';
+  return { startHour, startMin, endHour, endMin };
+}
+
+function formatTimeRangeString({ startHour, startMin, endHour, endMin }) {
+  const startStr = `${startHour}.${startMin}`;
+  const endStr = endHour === 'SELESAI' ? 'Selesai' : `${endHour}.${endMin}`;
+  return `${startStr} - ${endStr} WIB`;
+}
+
+function TimeRangePicker({ value, onChange }) {
+  const parsed = parseTimeRangeString(value);
+
+  const handleUpdate = (patch) => {
+    const next = { ...parsed, ...patch };
+    onChange(formatTimeRangeString(next));
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+          <select
+            value={parsed.startHour}
+            onChange={(e) => handleUpdate({ startHour: e.target.value })}
+            className="px-2 py-2 bg-transparent font-mono font-bold text-slate-800 focus:outline-none"
+            title="Jam Mulai"
+          >
+            {HOURS_LIST.map((h) => (
+              <option key={h} value={h}>{h}</option>
+            ))}
+          </select>
+          <span className="font-bold text-slate-400">:</span>
+          <select
+            value={parsed.startMin}
+            onChange={(e) => handleUpdate({ startMin: e.target.value })}
+            className="px-2 py-2 bg-transparent font-mono font-bold text-slate-800 focus:outline-none"
+            title="Menit Mulai"
+          >
+            {MINUTES_LIST.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+          </select>
+        </div>
+
+        <span className="text-slate-400 font-bold">-</span>
+
+        <div className="flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden">
+          <select
+            value={parsed.endHour}
+            onChange={(e) => handleUpdate({ endHour: e.target.value })}
+            className="px-2 py-2 bg-transparent font-mono font-bold text-slate-800 focus:outline-none"
+            title="Jam Selesai"
+          >
+            {HOURS_LIST.map((h) => (
+              <option key={h} value={h}>{h}</option>
+            ))}
+            <option value="SELESAI">Selesai</option>
+          </select>
+          {parsed.endHour !== 'SELESAI' && (
+            <>
+              <span className="font-bold text-slate-400">:</span>
+              <select
+                value={parsed.endMin}
+                onChange={(e) => handleUpdate({ endMin: e.target.value })}
+                className="px-2 py-2 bg-transparent font-mono font-bold text-slate-800 focus:outline-none"
+                title="Menit Selesai"
+              >
+                {MINUTES_LIST.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="text-[10px] text-slate-500 font-mono">
+        Preview: <strong className="text-teal-700">{formatTimeRangeString(parsed)}</strong>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // HELPER: KIRIM EMAIL VIA VERCEL SERVERLESS FUNCTION
 // ==========================================
 const sendConfirmationEmail = async ({ toEmail, name, tickets, eventName, eventDate, eventVenue }) => {
@@ -480,20 +586,22 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
           </div>
 
           <div className="pt-2 text-center space-y-2.5">
-            <a
-              href={buildSelfSaveWaLink({
-                regId: successRegistration.regId,
-                eventName: successRegistration.event.name,
-                picName: successRegistration.mainContact.name,
-                userPhone: successRegistration.mainContact.whatsapp,
-                totalTickets: successRegistration.tickets.length,
-              })}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2"
-            >
-              <MessageSquare size={16} /> Simpan E-Tiket ke WhatsApp Saya
-            </a>
+            {isQrEnabled && (
+              <a
+                href={buildSelfSaveWaLink({
+                  regId: successRegistration.regId,
+                  eventName: successRegistration.event.name,
+                  picName: successRegistration.mainContact.name,
+                  userPhone: successRegistration.mainContact.whatsapp,
+                  totalTickets: successRegistration.tickets.length,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2"
+              >
+                <MessageSquare size={16} /> Simpan E-Tiket ke WhatsApp Saya
+              </a>
+            )}
 
             <button 
               onClick={() => {
@@ -880,7 +988,6 @@ export default function App() {
       if (!user) return 'CHECKIN_STAFF';
       if (user.email === 'joshuamerian8@gmail.com') return 'SUPER_ADMIN';
       
-      // Cek dari tabel profiles terlebih dahulu agar sinkron dengan manajemen roles
       const { data: profile } = await supabase
         .from('profiles')
         .select('role')
@@ -1311,11 +1418,11 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
   const [isEditUnlimited, setIsEditUnlimited] = useState(false);
   
   const [newEvent, setNewEvent] = useState({
-    name: '', category: 'Ibadah Minggu', date: '', time: '', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
+    name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
   });
 
   const [editEventData, setEditEventData] = useState({
-    id: '', name: '', category: 'Ibadah Minggu', date: '', time: '', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
+    id: '', name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
   });
 
   const handleCreateEvent = async (e) => {
@@ -1328,7 +1435,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       name: newEvent.name,
       category: newEvent.category,
       date: newEvent.date,
-      time: newEvent.time || '09:00 WIB',
+      time: newEvent.time || '07.30 - 10.00 WIB',
       venue: newEvent.venue || 'Main Sanctuary GII Holis',
       capacity: isUnlimited ? null : (parseInt(newEvent.capacity, 10) || 100),
       registered: 0,
@@ -1349,7 +1456,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     } else {
       showToast('Acara berhasil disimpan!');
       setShowCreateModal(false);
-      setNewEvent({ name: '', category: 'Ibadah Minggu', date: '', time: '', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: '' });
+      setNewEvent({ name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: '' });
       setIsUnlimited(false);
       fetchRealEvents();
     }
@@ -1361,7 +1468,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       name: evt.name,
       category: evt.category,
       date: evt.date,
-      time: evt.time,
+      time: evt.time || '07.30 - 10.00 WIB',
       venue: evt.venue,
       capacity: evt.capacity || 200,
       allow_family: evt.allow_family ?? evt.allowFamily,
@@ -1750,7 +1857,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 </div>
               ) : (
                 <>
-                  {/* PANDUAN DENGAN INFO INPUTAN OTOMATIS */}
                   <div className="bg-white p-4 rounded-xl border border-indigo-200 shadow-sm text-xs space-y-2">
                     <div className="font-bold text-indigo-900 flex items-center gap-1.5">
                       <span>📌 Panduan Pembuatan Form:</span>
@@ -1810,7 +1916,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                           />
                         </div>
 
-                        {/* EDIT OPSI + LIMIT ANGKA KUOTA OPSI */}
                         {['radio', 'dropdown'].includes(field.field_type) && (
                           <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
                             <label className="block text-[11px] font-bold text-slate-600 uppercase">
@@ -1916,7 +2021,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
         </div>
       )}
 
-      {/* MODAL BUAT ACARA BARU (DENGAN SAKELAR QR & EMAIL) */}
+      {/* MODAL BUAT ACARA BARU */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 my-8">
@@ -1972,7 +2077,10 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 </div>
                 <div>
                   <label className="block font-semibold mb-1 text-slate-700">Jam / Waktu</label>
-                  <input type="text" placeholder="07.30 - 10.00 WIB" value={newEvent.time} onChange={e => setNewEvent({...newEvent, time: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300" />
+                  <TimeRangePicker
+                    value={newEvent.time}
+                    onChange={(val) => setNewEvent({ ...newEvent, time: val })}
+                  />
                 </div>
               </div>
 
@@ -1986,7 +2094,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 <textarea rows={3} value={newEvent.description} onChange={e => setNewEvent({...newEvent, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
 
-              {/* SAKELAR FITUR ACARA */}
               <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <label className="block text-[11px] font-bold text-slate-600 uppercase">Pengaturan Fitur Acara:</label>
 
@@ -2073,7 +2180,10 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 </div>
                 <div>
                   <label className="block font-semibold mb-1 text-slate-700">Jam / Waktu</label>
-                  <input type="text" value={editEventData.time} onChange={e => setEditEventData({...editEventData, time: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300" />
+                  <TimeRangePicker
+                    value={editEventData.time}
+                    onChange={(val) => setEditEventData({ ...editEventData, time: val })}
+                  />
                 </div>
               </div>
 
@@ -2087,7 +2197,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 <textarea rows={3} value={editEventData.description} onChange={e => setEditEventData({...editEventData, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
 
-              {/* SAKELAR FITUR ACARA EDIT */}
               <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <label className="block text-[11px] font-bold text-slate-600 uppercase">Pengaturan Fitur Acara:</label>
 
@@ -2429,7 +2538,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     setLoading(true);
     const { data, error } = await supabase
       .from('registrations')
-      .select('*, events(name), registration_members(*), registration_answers(*, event_form_fields(label))')
+      .select('*, events(name, enable_qr), registration_members(*), registration_answers(*, event_form_fields(label))')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -2554,97 +2663,104 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredRegs.map(reg => (
-            <div key={reg.id} className="bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-900">{reg.name}</span>
-                    <span className="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full font-semibold">
-                      Pendaftar Utama
-                    </span>
+          {filteredRegs.map(reg => {
+            const hasQr = reg.events?.enable_qr ?? true;
+            return (
+              <div key={reg.id} className="bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-slate-900">{reg.name}</span>
+                      <span className="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full font-semibold">
+                        Pendaftar Utama
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      📱 {reg.whatsapp} {reg.email && `| ✉️ ${reg.email}`}
+                    </p>
+                    
+                    {reg.registration_answers && reg.registration_answers.length > 0 && (
+                      <div className="mt-2 space-y-1 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
+                        <div className="text-[10px] font-bold text-indigo-700 uppercase">Jawaban Form Kustom:</div>
+                        {reg.registration_answers.map(ans => (
+                          <div key={ans.id} className="text-slate-700">
+                            <strong>{ans.event_form_fields?.label || 'Pertanyaan'}:</strong> <span className="text-teal-800 font-semibold">{ans.answer_value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    📱 {reg.whatsapp} {reg.email && `| ✉️ ${reg.email}`}
-                  </p>
-                  
-                  {reg.registration_answers && reg.registration_answers.length > 0 && (
-                    <div className="mt-2 space-y-1 bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs">
-                      <div className="text-[10px] font-bold text-indigo-700 uppercase">Jawaban Form Kustom:</div>
-                      {reg.registration_answers.map(ans => (
-                        <div key={ans.id} className="text-slate-700">
-                          <strong>{ans.event_form_fields?.label || 'Pertanyaan'}:</strong> <span className="text-teal-800 font-semibold">{ans.answer_value}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="text-left sm:text-right text-xs flex flex-col sm:items-end gap-1.5">
+                    <span className="font-semibold text-teal-800 bg-teal-100 px-2.5 py-1 rounded-md">
+                      {reg.events?.name || 'Event GII Holis'}
+                    </span>
+                    <p className="text-[10px] text-slate-400">ID: {reg.id}</p>
+                    {hasQr && (
+                      <a
+                        href={buildAdminToUserWaLink({
+                          regId: reg.id,
+                          eventName: reg.events?.name || 'Event GII Holis',
+                          picName: reg.name,
+                          userPhone: reg.whatsapp,
+                          totalTickets: reg.registration_members?.length || 1,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
+                        title="Kirim Link E-Tiket ke WA Jemaat"
+                      >
+                        <MessageSquare size={12} /> Kirim WA
+                      </a>
+                    )}
+                  </div>
                 </div>
-                <div className="text-left sm:text-right text-xs flex flex-col sm:items-end gap-1.5">
-                  <span className="font-semibold text-teal-800 bg-teal-100 px-2.5 py-1 rounded-md">
-                    {reg.events?.name || 'Event GII Holis'}
-                  </span>
-                  <p className="text-[10px] text-slate-400">ID: {reg.id}</p>
-                  <a
-                    href={buildAdminToUserWaLink({
-                      regId: reg.id,
-                      eventName: reg.events?.name || 'Event GII Holis',
-                      picName: reg.name,
-                      userPhone: reg.whatsapp,
-                      totalTickets: reg.registration_members?.length || 1,
-                    })}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
-                    title="Kirim Link E-Tiket ke WA Jemaat"
-                  >
-                    <MessageSquare size={12} /> Kirim WA
-                  </a>
+
+                <div className="space-y-2">
+                  <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    Daftar Tiket Terbit ({reg.registration_members?.length || 0} Porsi)
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {reg.registration_members?.map(mem => (
+                      <div key={mem.id} className={`p-3 rounded-lg border flex flex-col justify-between text-xs gap-3 ${mem.checked_in ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <div className="font-bold text-slate-900 text-sm">{mem.name}</div>
+                            <div className="text-[10px] font-mono font-bold text-teal-700 mt-0.5">{mem.ticket_id}</div>
+                          </div>
+                          
+                          {hasQr && (
+                            <button 
+                              onClick={() => setActiveQrModal({ member: mem, eventName: reg.events?.name, eventId: reg.event_id })}
+                              className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-md shadow-sm transition" 
+                              title="Tampilkan QR Code"
+                            >
+                              <QrCode size={16} />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-200/60 flex justify-between items-center">
+                          {mem.checked_in ? (
+                            <span className="w-full text-center px-2 py-1 bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-md border border-emerald-300">
+                              ✓ Hadir ({mem.check_in_time || 'Checked-In'})
+                            </span>
+                          ) : (
+                            <button
+                              disabled={processingId === mem.id}
+                              onClick={() => handleManualCheckIn(mem, reg.event_id)}
+                              className="w-full py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-md shadow-sm transition flex items-center justify-center gap-1 disabled:opacity-50"
+                            >
+                              {processingId === mem.id ? 'Memproses...' : '✓ Set Hadir Manual'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
-
-              <div className="space-y-2">
-                <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  Daftar Tiket Terbit ({reg.registration_members?.length || 0} Porsi)
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {reg.registration_members?.map(mem => (
-                    <div key={mem.id} className={`p-3 rounded-lg border flex flex-col justify-between text-xs gap-3 ${mem.checked_in ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <div className="font-bold text-slate-900 text-sm">{mem.name}</div>
-                          <div className="text-[10px] font-mono font-bold text-teal-700 mt-0.5">{mem.ticket_id}</div>
-                        </div>
-                        
-                        <button 
-                          onClick={() => setActiveQrModal({ member: mem, eventName: reg.events?.name, eventId: reg.event_id })}
-                          className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-md shadow-sm transition" 
-                          title="Tampilkan QR Code"
-                        >
-                          <QrCode size={16} />
-                        </button>
-                      </div>
-
-                      <div className="pt-2 border-t border-slate-200/60 flex justify-between items-center">
-                        {mem.checked_in ? (
-                          <span className="w-full text-center px-2 py-1 bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-md border border-emerald-300">
-                            ✓ Hadir ({mem.check_in_time || 'Checked-In'})
-                          </span>
-                        ) : (
-                          <button
-                            disabled={processingId === mem.id}
-                            onClick={() => handleManualCheckIn(mem, reg.event_id)}
-                            className="w-full py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-md shadow-sm transition flex items-center justify-center gap-1 disabled:opacity-50"
-                          >
-                            {processingId === mem.id ? 'Memproses...' : '✓ Set Hadir Manual'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -2773,11 +2889,9 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
 
     setSaving(true);
 
-    // Simpan sesi Super Admin saat ini agar tidak ter-logout saat signUp user baru
     const { data: currentSessionData } = await supabase.auth.getSession();
     const adminSession = currentSessionData?.session;
 
-    // 1. Daftarkan akun melalui Supabase Auth agar menghasilkan auth.users(id) yang valid
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: newUser.email,
       password: newUser.password,
@@ -2789,7 +2903,6 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
       }
     });
 
-    // Pulihkan sesi Super Admin jika signUp mengganti sesi aktif di browser
     if (adminSession) {
       await supabase.auth.setSession({
         access_token: adminSession.access_token,
@@ -2811,7 +2924,6 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
       return;
     }
 
-    // 2. Masukkan data profil ke tabel profiles menggunakan id valid dari auth.users
     const { error: profileError } = await supabase.from('profiles').upsert([{
       id: userId,
       name: newUser.name,
@@ -2855,7 +2967,6 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
   const handleDeleteUser = async (id, name) => {
     if (!window.confirm(`Apakah Anda yakin ingin menghapus akses untuk ${name}?`)) return;
     
-    // Tambahkan { count: 'exact' } untuk memverifikasi apakah baris benar-benar terhapus di database
     const { error, count } = await supabase
       .from('profiles')
       .delete({ count: 'exact' })
@@ -2867,7 +2978,6 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
       showToast(`Gagal menghapus ${name}: Akses ditolak oleh kebijakan database (RLS) atau data sudah tidak ada.`, 'error');
     } else {
       showToast(`Pengguna ${name} berhasil dihapus dari database.`);
-      // Langsung hapus dari state UI agar responsif, lalu sinkronkan ulang
       setUsers(prevUsers => prevUsers.filter(user => user.id !== id));
       fetchUsers();
     }
@@ -3013,7 +3123,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
               <div className="flex justify-end gap-2 pt-4 border-t">
                 <button type="button" onClick={() => setShowEditModal(false)} className="px-4 py-2 border rounded-lg text-slate-600">Batal</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50">
-                  {saving ? 'Menyimpan...' : 'Perbarui Pengguna'}
+                  {saving ? 'Memperbarui...' : 'Perbarui Pengguna'}
                 </button>
               </div>
             </form>
