@@ -12,6 +12,7 @@ import PublicTicketPage, {
   buildSelfSaveWaLink,
   buildAdminToUserWaLink,
 } from './components/PublicTicketPage';
+import ContactsBirthdayModule from './components/ContactsBirthdayModule';
 
 // ==========================================
 // HELPER: TIME RANGE PICKER (JAM 00-23 & MENIT 00-59 + SELESAI)
@@ -221,7 +222,7 @@ function Login({ onLoginSuccess }) {
 }
 
 // ==========================================
-// COMPONENT: PUBLIC FORM REGISTRATION (SUPPORT OPTIONAL EMAIL & OPTIONAL QR)
+// COMPONENT: PUBLIC FORM REGISTRATION
 // ==========================================
 function PublicRegisterPage({ eventId, onBackToAdmin }) {
   const [eventData, setEventData] = useState(null);
@@ -342,7 +343,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
       : [];
     const totalRequestedTickets = 1 + validExtraMembers.length;
 
-    // VALIDASI KUOTA UTAMA ACARA
     if (eventData.capacity && eventData.capacity > 0) {
       if ((eventData.registered + totalRequestedTickets) > eventData.capacity) {
         alert(`⚠️ Pendaftaran Ditolak:\n\nKuota total acara tersisa ${eventData.capacity - eventData.registered} porsi, tidak mencukupi untuk ${totalRequestedTickets} orang.`);
@@ -350,7 +350,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
       }
     }
 
-    // VALIDASI BATASAN KUOTA PER OPSI
     for (const field of customFields) {
       if (field.is_required && !customAnswers[field.id]) {
         alert(`Mohon isi pertanyaan wajib: "${field.label}"`);
@@ -378,7 +377,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
     const fullFormattedPhone = `+62${formData.whatsapp}`;
     const cleanInputName = formData.name.trim();
 
-    // VALIDASI DUPLIKAT
     const { data: duplicateCheck } = await supabase
       .from('registrations')
       .select('id, name, whatsapp')
@@ -410,7 +408,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
       return;
     }
 
-    // SIMPAN JAWABAN CUSTOM FIELDS
     const answerPayloads = Object.keys(customAnswers)
       .filter(fieldId => customAnswers[fieldId] !== '')
       .map(fieldId => ({
@@ -456,7 +453,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
     const newRegisteredCount = (eventData.registered || 0) + memberPayloads.length;
     await supabase.from('events').update({ registered: newRegisteredCount }).eq('id', eventId);
 
-    // Update local state supaya kuota langsung ter-update jika user mendaftarkan lagi
     setEventData(prev => ({ ...prev, registered: newRegisteredCount }));
     setOptionCounts(prev => {
       const updated = { ...prev };
@@ -466,7 +462,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
       return updated;
     });
 
-    // KIRIM EMAIL BILA DIAKTIFKAN
     if (isEmailEnabled && formData.email) {
       sendConfirmationEmail({
         toEmail: formData.email,
@@ -966,6 +961,14 @@ export default function App() {
     if (regData) setRegistrations(regData);
   };
 
+  const fetchContactsCount = async () => {
+    const { data } = await supabase
+      .from('congregation_members')
+      .select('id')
+      .eq('is_active', true);
+    if (data) setContacts(data);
+  };
+
   useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash;
@@ -1024,6 +1027,7 @@ export default function App() {
 
     fetchRealEvents();
     fetchDashboardData();
+    fetchContactsCount();
 
     return () => {
       window.removeEventListener('hashchange', handleHashChange);
@@ -1119,14 +1123,14 @@ export default function App() {
           {currentRole === 'SUPER_ADMIN' && (
             <>
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Jemaat &amp; CRM</div>
-              <SidebarItem id="contacts" icon={<Users size={18} />} label="Kontak & CRM Jemaat" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
+              <SidebarItem id="contacts" icon={<Users size={18} />} label="Kontak & CRM Jemaat" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="invitations" icon={<Share2 size={18} />} label="Undangan Digital" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="giftcards" icon={<Gift size={18} />} label="Digital Gift Cards" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="engagement" icon={<Heart size={18} />} label="Engagement Center" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
 
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Otomasi &amp; Pesan</div>
               <SidebarItem id="email" icon={<Mail size={18} />} label="Kampanye Email" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
-              <SidebarItem id="whatsapp" icon={<MessageSquare size={18} />} label="Integrasi WhatsApp" active={activeTab} setActive={setActiveTab} statusTag="PENDING" closeMobile={() => setMobileMenuOpen(false)} />
+              <SidebarItem id="whatsapp" icon={<MessageSquare size={18} />} label="Integrasi WhatsApp" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
 
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sistem &amp; Pengaturan</div>
               <SidebarItem id="reports" icon={<BarChart3 size={18} />} label="Laporan & Export" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
@@ -1218,12 +1222,18 @@ export default function App() {
             )
           )}
 
-          {activeTab === 'contacts' && <ContactsModule />}
+          {activeTab === 'contacts' && (
+            <ContactsBirthdayModule
+              supabase={supabase}
+              showToast={showToast}
+              onCountChange={(list) => setContacts(list)}
+            />
+          )}
           {activeTab === 'invitations' && <DigitalInvitationsModule />}
           {activeTab === 'giftcards' && <GiftCardsModule />}
           {activeTab === 'engagement' && <EngagementModule />}
           {activeTab === 'email' && <EmailModule />}
-          {activeTab === 'whatsapp' && <WhatsAppModule />}
+          {activeTab === 'whatsapp' && <WhatsAppModule showToast={showToast} setActiveTab={setActiveTab} />}
           {activeTab === 'reports' && <ReportsModule />}
           
           {activeTab === 'roles' && (
@@ -1404,7 +1414,7 @@ function MetricCard({ title, value, icon, subtext, bg }) {
 }
 
 // ==========================================
-// MODULE 2: EVENT MANAGEMENT & FORM BUILDER WITH OPTION QUOTAS
+// MODULE 2: EVENT MANAGEMENT & FORM BUILDER
 // ==========================================
 function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPublicEventId }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -1563,9 +1573,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     }
   };
 
-  // ==========================================
-  // DYNAMIC FORM BUILDER HANDLERS (SUPPORT OPTION QUOTA)
-  // ==========================================
   const handleOpenFormBuilder = async (evt) => {
     setSelectedEventForBuilder(evt);
     setLoadingFields(true);
@@ -1836,7 +1843,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
         </div>
       )}
 
-      {/* MODAL FORM BUILDER DENGAN PANDUAN BAWAAN & SETTING KUOTA OPTION */}
+      {/* MODAL FORM BUILDER */}
       {showFormBuilderModal && selectedEventForBuilder && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-300 my-8 flex flex-col max-h-[90vh]">
@@ -2231,7 +2238,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     </div>
   );
 }
-
 // ==========================================
 // MODULE 3: CHECK-IN SCANNER QR REAL (CDN VERSION)
 // ==========================================
@@ -2854,6 +2860,86 @@ function EmailModule() {
 }
 
 // ==========================================
+// MODULE: INTEGRASI WHATSAPP GATEWAY (FONNTE API)
+// ==========================================
+function WhatsAppModule({ showToast, setActiveTab }) {
+  const [testing, setTesting] = useState(false);
+
+  const handleTestCron = async () => {
+    setTesting(true);
+    try {
+      const res = await fetch('/api/cron-birthday?manual=true');
+      const data = await res.json();
+      if (data.status === 'SKIPPED') {
+        showToast('FONNTE_TOKEN belum terbaca di Vercel. Pastikan sudah Redeploy.', 'error');
+      } else if (data.status === 'COMPLETED') {
+        const sent = data.results?.filter((r) => r.status === 'SENT').length || 0;
+        showToast(`Berhasil! Terkirim ke ${sent} jemaat + notifikasi Ko Yafet.`);
+      } else {
+        showToast(data.message || 'Pengecekan selesai.');
+      }
+    } catch (err) {
+      showToast('Gagal menghubungi endpoint WhatsApp Cron.', 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4 border-slate-100">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-lg flex items-center justify-center font-bold text-lg">
+            💬
+          </div>
+          <div>
+            <h3 className="font-bold text-base text-slate-900">Integrasi WhatsApp Gateway (Fonnte API)</h3>
+            <p className="text-xs text-slate-500">Otomasi Ucapan Ulang Tahun Jemaat &amp; Notifikasi Penginjil GII Holis</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('contacts')}
+          className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-lg shadow"
+        >
+          Buka Database Ulang Tahun →
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-emerald-900">Status Gateway Fonnte:</span>
+            <span className="bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded font-bold text-[10px]">AKTIF (SERVERLESS)</span>
+          </div>
+          <p className="text-emerald-800 leading-relaxed">
+            Vercel Cron Job berjalan otomatis setiap hari pukul <strong>08.00 WIB</strong> untuk mengirim ucapan ulang tahun ke jemaat dan pengingat doa ke Penginjil.
+          </p>
+        </div>
+
+        <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 font-mono text-[11px]">
+          <div><strong>Jadwal Cron:</strong> Setiap Hari 08.00 WIB (01:00 UTC)</div>
+          <div><strong>Notif Penginjil:</strong> Ko Yafet (6282257730347)</div>
+          <div><strong>Token Status:</strong> Secured via Vercel (FONNTE_TOKEN)</div>
+        </div>
+      </div>
+
+      <div className="pt-2 flex justify-end">
+        <button
+          type="button"
+          disabled={testing}
+          onClick={handleTestCron}
+          className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-lg disabled:opacity-50"
+        >
+          {testing ? 'Menjalankan Pengecekan...' : '🚀 Jalankan Cek & Kirim Ulang Tahun Sekarang'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // MODULE: MANAJEMEN USER & ROLES (FULL CRUD SUPABASE)
 // ==========================================
 function RolesModule({ currentRole, setCurrentRole, showToast }) {
@@ -3153,9 +3239,7 @@ function OngoingModuleTitle({ title }) {
   );
 }
 
-function ContactsModule() { return <OngoingModuleTitle title="Kontak & CRM Jemaat" />; }
 function DigitalInvitationsModule() { return <OngoingModuleTitle title="Undangan Digital" />; }
 function GiftCardsModule() { return <OngoingModuleTitle title="Digital Gift Cards" />; }
 function EngagementModule() { return <OngoingModuleTitle title="Engagement Center" />; }
-function WhatsAppModule() { return <OngoingModuleTitle title="Integrasi WhatsApp Gateway" />; }
 function ReportsModule() { return <OngoingModuleTitle title="Laporan & Export Data" />; }
