@@ -8,6 +8,10 @@ import {
   Edit, Trash2, RotateCcw, Sliders, ToggleLeft, ToggleRight, ListPlus
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import PublicTicketPage, {
+  buildSelfSaveWaLink,
+  buildAdminToUserWaLink,
+} from './components/PublicTicketPage';
 
 // ==========================================
 // HELPER: KIRIM EMAIL VIA VERCEL SERVERLESS FUNCTION
@@ -475,7 +479,22 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
             )}
           </div>
 
-          <div className="pt-2 text-center">
+          <div className="pt-2 text-center space-y-2.5">
+            <a
+              href={buildSelfSaveWaLink({
+                regId: successRegistration.regId,
+                eventName: successRegistration.event.name,
+                picName: successRegistration.mainContact.name,
+                userPhone: successRegistration.mainContact.whatsapp,
+                totalTickets: successRegistration.tickets.length,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2"
+            >
+              <MessageSquare size={16} /> Simpan E-Tiket ke WhatsApp Saya
+            </a>
+
             <button 
               onClick={() => {
                 setSuccessRegistration(null);
@@ -788,6 +807,7 @@ export default function App() {
   const [registrations, setRegistrations] = useState([]);
 
   const [publicEventId, setPublicEventId] = useState(null);
+  const [publicTicketRegId, setPublicTicketRegId] = useState(null);
   
   const [branding] = useState({
     orgName: 'Gereja Injili Indonesia Holis (GII Holis)',
@@ -842,8 +862,14 @@ export default function App() {
       if (hash.startsWith('#/register/')) {
         const id = hash.replace('#/register/', '');
         setPublicEventId(id);
+        setPublicTicketRegId(null);
+      } else if (hash.startsWith('#/ticket/')) {
+        const regId = decodeURIComponent(hash.replace('#/ticket/', '').split('?')[0]);
+        setPublicTicketRegId(regId);
+        setPublicEventId(null);
       } else {
         setPublicEventId(null);
+        setPublicTicketRegId(null);
       }
     };
 
@@ -905,6 +931,10 @@ export default function App() {
     setToastMessage({ msg, type });
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  if (publicTicketRegId) {
+    return <PublicTicketPage regId={publicTicketRegId} supabase={supabase} />;
+  }
 
   if (publicEventId) {
     return <PublicRegisterPage eventId={publicEventId} onBackToAdmin={() => { window.location.hash = ''; }} />;
@@ -2549,11 +2579,26 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
                     </div>
                   )}
                 </div>
-                <div className="text-left sm:text-right text-xs">
+                <div className="text-left sm:text-right text-xs flex flex-col sm:items-end gap-1.5">
                   <span className="font-semibold text-teal-800 bg-teal-100 px-2.5 py-1 rounded-md">
                     {reg.events?.name || 'Event GII Holis'}
                   </span>
-                  <p className="text-[10px] text-slate-400 mt-1">ID: {reg.id}</p>
+                  <p className="text-[10px] text-slate-400">ID: {reg.id}</p>
+                  <a
+                    href={buildAdminToUserWaLink({
+                      regId: reg.id,
+                      eventName: reg.events?.name || 'Event GII Holis',
+                      picName: reg.name,
+                      userPhone: reg.whatsapp,
+                      totalTickets: reg.registration_members?.length || 1,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
+                    title="Kirim Link E-Tiket ke WA Jemaat"
+                  >
+                    <MessageSquare size={12} /> Kirim WA
+                  </a>
                 </div>
               </div>
 
