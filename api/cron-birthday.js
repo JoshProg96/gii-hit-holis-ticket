@@ -20,9 +20,13 @@ function buildBirthdayMessage(member, currentYear) {
   }
 
   const templates = [
-    `Hei *${member.full_name}*! 🎂\n\nSelamat ulang tahun ya! Semoga di usia ${umur} ini kamu makin bahagia, sehat, dan semua impianmu tercapai. Have a great day! 🎉`,
-    `*Happy Birthday ${member.full_name}!* 🎉\n\nWishing you all the best di hari istimewamu ini. Semoga panjang umur, sehat selalu, dan rezekimu lancar terus. Enjoy your day! 🥳`,
-    `Selamat ulang tahun *${member.full_name}*! 🎂🎈\n\nDi usiamu yang ke-${umur} ini, semoga kamu selalu dilindungi, dimudahkan segala urusannya, dan diberi kebahagiaan yang berlimpah. Sehat terus ya! ✨`
+    `Shalom *${member.full_name}*! 🎂🎉\n\nSelamat ulang tahun yang ke-${umur}! Keluarga besar *GII Holis* bersyukur dan bersukacita bersama kamu di hari yang istimewa ini.\n\nKiranya Tuhan Yesus senantiasa melimpahkan kesehatan yang prima, sukacita yang penuh, hikmat dalam setiap langkah, serta menyertai seluruh rencana dan pergumulanmu di tahun yang baru ini. Tuhan memberkati! 🙏✨`,
+
+    `*Happy Blessed Birthday ${member.full_name}!* 🥳🎈\n\nSelamat memasuki usia yang ke-${umur}! Doa kami dari *GII Holis*, kiranya kasih setia dan penyertaan Tuhan selalu nyata dalam kehidupanmu, keluarga, studi maupun pekerjaanmu.\n\nSemoga imanmu semakin bertumbuh teguh di dalam Kristus dan hidupmu terus menjadi berkat bagi banyak orang di sekitarmu. Have a wonderful and blessed day! 🎂🙌`,
+
+    `Selamat ulang tahun *${member.full_name}*! 🎂✨\n\nPuji Tuhan atas penyertaan-Nya sehingga hari ini kamu genap berusia ${umur} tahun. Kami segenap keluarga besar *GII Holis* mengucapkan selamat bersukacita!\n\nBiarlah di musim yang baru ini, damai sejahtera Kristus memerintah dalam hatimu, pintu-pintu berkat dibukakan, dan setiap langkahmu dituntun oleh Roh Kudus. God bless you abundantly! 🎉🙏`,
+
+    `Hei *${member.full_name}*, *Happy Birthday!* 🎂🎊\n\nSelamat ulang tahun yang ke-${umur} ya! Bersyukur kepada Tuhan untuk setiap kebaikan dan pemeliharaan-Nya dalam hidupmu hingga hari ini.\n\nDoa terbaik dari kami di *GII Holis*: semoga kamu selalu diberikan kesehatan, kekuatan, hati yang penuh ucapan syukur, serta sukacita melimpah sepanjang tahun ini. Enjoy your special day, Tuhan Yesus memberkati! 🥳✨`
   ];
 
   return templates[Math.floor(Math.random() * templates.length)];
