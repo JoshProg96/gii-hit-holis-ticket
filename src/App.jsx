@@ -58,22 +58,22 @@ function TimeRangePicker({ value, onChange }) {
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
         {/* Jam Mulai */}
-        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition px-2 py-2">
+        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
           <select
             value={parsed.startHour}
             onChange={(e) => handleUpdate({ startHour: e.target.value })}
-            className="appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none px-1.5"
+            className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
             title="Jam Mulai"
           >
             {HOURS_LIST.map((h) => (
               <option key={h} value={h}>{h}</option>
             ))}
           </select>
-          <span className="font-bold text-slate-400 mx-0.5">:</span>
+          <span className="font-bold text-slate-400 select-none">:</span>
           <select
             value={parsed.startMin}
             onChange={(e) => handleUpdate({ startMin: e.target.value })}
-            className="appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none px-1.5"
+            className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
             title="Menit Mulai"
           >
             {MINUTES_LIST.map((m) => (
@@ -82,14 +82,14 @@ function TimeRangePicker({ value, onChange }) {
           </select>
         </div>
 
-        <span className="text-slate-400 font-bold text-xs">s/d</span>
+        <span className="text-slate-400 font-bold text-xs shrink-0">s/d</span>
 
         {/* Jam Selesai */}
-        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition px-2 py-2">
+        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
           <select
             value={parsed.endHour}
             onChange={(e) => handleUpdate({ endHour: e.target.value })}
-            className="appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none px-1.5"
+            className={`${parsed.endHour === 'SELESAI' ? 'w-20' : 'w-9'} appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none`}
             title="Jam Selesai"
           >
             {HOURS_LIST.map((h) => (
@@ -99,11 +99,11 @@ function TimeRangePicker({ value, onChange }) {
           </select>
           {parsed.endHour !== 'SELESAI' && (
             <>
-              <span className="font-bold text-slate-400 mx-0.5">:</span>
+              <span className="font-bold text-slate-400 select-none">:</span>
               <select
                 value={parsed.endMin}
                 onChange={(e) => handleUpdate({ endMin: e.target.value })}
-                className="appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none px-1.5"
+                className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
                 title="Menit Selesai"
               >
                 {MINUTES_LIST.map((m) => (
