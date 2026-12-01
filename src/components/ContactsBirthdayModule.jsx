@@ -13,21 +13,27 @@ export const PENGINJIL_MESSAGE = (nama, umur) =>
 export const BIRTHDAY_TEMPLATES = [
   {
     id: 'tpl_1',
-    label: 'Template 1 — Bahagia, Sehat & Impian Tercapai',
+    label: 'Template 1 — Doa Kesehatan, Sukacita & Hikmat (GII Holis)',
     build: (nama, umur) =>
-      `Hei *${nama}*! 🎂\n\nSelamat ulang tahun ya! Semoga di usia ${umur} ini kamu makin bahagia, sehat, dan semua impianmu tercapai. Have a great day! 🎉`,
+      `Shalom *${nama}*! 🎂🎉\n\nSelamat ulang tahun yang ke-${umur}! Keluarga besar *GII Holis* bersyukur dan bersukacita bersama kamu di hari yang istimewa ini.\n\nKiranya Tuhan Yesus senantiasa melimpahkan kesehatan yang prima, sukacita yang penuh, hikmat dalam setiap langkah, serta menyertai seluruh rencana dan pergumulanmu di tahun yang baru ini. Tuhan memberkati! 🙏✨`,
   },
   {
     id: 'tpl_2',
-    label: 'Template 2 — Happy Birthday (Panjang Umur & Rezeki)',
-    build: (nama) =>
-      `*Happy Birthday ${nama}!* 🎉\n\nWishing you all the best di hari istimewamu ini. Semoga panjang umur, sehat selalu, dan rezekimu lancar terus. Enjoy your day! 🥳`,
+    label: 'Template 2 — Happy Blessed Birthday (Pertumbuhan Iman & Berkat)',
+    build: (nama, umur) =>
+      `*Happy Blessed Birthday ${nama}!* 🥳🎈\n\nSelamat memasuki usia yang ke-${umur}! Doa kami dari *GII Holis*, kiranya kasih setia dan penyertaan Tuhan selalu nyata dalam kehidupanmu, keluarga, studi maupun pekerjaanmu.\n\nSemoga imanmu semakin bertumbuh teguh di dalam Kristus dan hidupmu terus menjadi berkat bagi banyak orang di sekitarmu. Have a wonderful and blessed day! 🎂🙌`,
   },
   {
     id: 'tpl_3',
-    label: 'Template 3 — Perlindungan & Kebahagiaan Berlimpah',
+    label: 'Template 3 — Damai Sejahtera Kristus & Tuntunan Roh Kudus',
     build: (nama, umur) =>
-      `Selamat ulang tahun *${nama}*! 🎂🎈\n\nDi usiamu yang ke-${umur} ini, semoga kamu selalu dilindungi, dimudahkan segala urusannya, dan diberi kebahagiaan yang berlimpah. Sehat terus ya! ✨`,
+      `Selamat ulang tahun *${nama}*! 🎂✨\n\nPuji Tuhan atas penyertaan-Nya sehingga hari ini kamu genap berusia ${umur} tahun. Kami segenap keluarga besar *GII Holis* mengucapkan selamat bersukacita!\n\nBiarlah di musim yang baru ini, damai sejahtera Kristus memerintah dalam hatimu, pintu-pintu berkat dibukakan, dan setiap langkahmu dituntun oleh Roh Kudus. God bless you abundantly! 🎉🙏`,
+  },
+  {
+    id: 'tpl_4',
+    label: 'Template 4 — Hangat & Penuh Ucapan Syukur',
+    build: (nama, umur) =>
+      `Hei *${nama}*, *Happy Birthday!* 🎂🎊\n\nSelamat ulang tahun yang ke-${umur} ya! Bersyukur kepada Tuhan untuk setiap kebaikan dan pemeliharaan-Nya dalam hidupmu hingga hari ini.\n\nDoa terbaik dari kami di *GII Holis*: semoga kamu selalu diberikan kesehatan, kekuatan, hati yang penuh ucapan syukur, serta sukacita melimpah sepanjang tahun ini. Enjoy your special day, Tuhan Yesus memberkati! 🥳✨`,
   },
 ];
 
