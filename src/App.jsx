@@ -1108,7 +1108,7 @@ export default function App() {
         <nav className="flex-1 overflow-y-auto p-3 space-y-1 scrollbar-thin scrollbar-thumb-slate-700">
           <div className="px-3 py-1 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Utama</div>
           
-          {['SUPER_ADMIN', 'EVENT_ADMIN'].includes(currentRole) && (
+          {['SUPER_ADMIN', 'ADMIN', 'EVENT_ADMIN'].includes(currentRole) && (
             <>
               <SidebarItem id="dashboard" icon={<LayoutDashboard size={18} />} label="Dashboard Analytics" active={activeTab} setActive={setActiveTab} closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="events" icon={<Calendar size={18} />} label="Manajemen Acara" active={activeTab} setActive={setActiveTab} badge={events.length} closeMobile={() => setMobileMenuOpen(false)} />
@@ -1116,18 +1116,22 @@ export default function App() {
             </>
           )}
 
-          {['SUPER_ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
+          {['SUPER_ADMIN', 'ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
             <SidebarItem id="checkin" icon={<QrCode size={18} />} label="Check-In Scanner QR" active={activeTab} setActive={setActiveTab} highlight closeMobile={() => setMobileMenuOpen(false)} />
           )}
 
-          {currentRole === 'SUPER_ADMIN' && (
+          {['SUPER_ADMIN', 'ADMIN'].includes(currentRole) && (
             <>
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Jemaat &amp; CRM</div>
               <SidebarItem id="contacts" icon={<Users size={18} />} label="Kontak & CRM Jemaat" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="invitations" icon={<Share2 size={18} />} label="Undangan Digital" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="giftcards" icon={<Gift size={18} />} label="Digital Gift Cards" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="engagement" icon={<Heart size={18} />} label="Engagement Center" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
+            </>
+          )}
 
+          {currentRole === 'SUPER_ADMIN' && (
+            <>
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Otomasi &amp; Pesan</div>
               <SidebarItem id="email" icon={<Mail size={18} />} label="Kampanye Email" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="whatsapp" icon={<MessageSquare size={18} />} label="Integrasi WhatsApp" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
@@ -1145,6 +1149,7 @@ export default function App() {
             <div className="w-full bg-slate-800 text-teal-400 font-bold rounded p-2 border border-slate-700 flex items-center justify-between text-xs">
               <span>
                 {currentRole === 'SUPER_ADMIN' && '🛡️ Super Admin'}
+                {currentRole === 'ADMIN' && '👤 Admin'}
                 {currentRole === 'EVENT_ADMIN' && '📅 Event Admin'}
                 {currentRole === 'CHECKIN_STAFF' && '🎟️ Staff Check-In'}
               </span>
@@ -1188,7 +1193,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 md:gap-3">
-            {['SUPER_ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
+            {['SUPER_ADMIN', 'ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
               <button 
                 onClick={() => setActiveTab('checkin')}
                 className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 shadow-sm transition"
@@ -1212,12 +1217,12 @@ export default function App() {
           {activeTab === 'registrations' && <RegistrationsModule events={events} showToast={showToast} onRefreshAll={() => { fetchRealEvents(); fetchDashboardData(); }} />}
           
           {activeTab === 'checkin' && (
-            ['SUPER_ADMIN', 'CHECKIN_STAFF'].includes(currentRole) ? (
+            ['SUPER_ADMIN', 'ADMIN', 'CHECKIN_STAFF'].includes(currentRole) ? (
               <CheckInModule showToast={showToast} onCheckInSuccess={() => { fetchRealEvents(); fetchDashboardData(); }} />
             ) : (
               <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-center text-rose-700 space-y-2">
                 <h3 className="font-bold text-sm">⛔ Akses Ditolak</h3>
-                <p className="text-xs">Halaman Scanner QR hanya diperuntukkan untuk Staff Check-In &amp; Super Admin.</p>
+                <p className="text-xs">Halaman Scanner QR hanya diperuntukkan untuk Admin &amp; Super Admin.</p>
               </div>
             )
           )}
@@ -1362,7 +1367,7 @@ function DashboardModule({ events, contacts, registrations, setActiveTab, curren
             </h3>
             
             <div className="mt-4 space-y-2.5">
-              {['SUPER_ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
+              {['SUPER_ADMIN', 'ADMIN', 'CHECKIN_STAFF'].includes(currentRole) && (
                 <button onClick={() => setActiveTab('checkin')} className="w-full text-left p-3 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-900 flex items-center justify-between transition">
                   <div className="flex items-center gap-3">
                     <QrCode size={20} className="text-teal-700 shrink-0" />
@@ -2949,8 +2954,8 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
   
-  const [newUser, setNewUser] = useState({ email: '', name: '', role: 'CHECKIN_STAFF', password: '' });
-  const [editUser, setEditUser] = useState({ id: '', name: '', email: '', role: 'CHECKIN_STAFF', status: 'Aktif' });
+  const [newUser, setNewUser] = useState({ email: '', name: '', role: 'ADMIN', password: '' });
+  const [editUser, setEditUser] = useState({ id: '', name: '', email: '', role: 'ADMIN', status: 'Aktif' });
 
   const fetchUsers = async () => {
     setLoading(true);
@@ -3027,7 +3032,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
     } else {
       showToast(`Berhasil menambahkan pengguna ${newUser.name}!`);
       setShowAddModal(false);
-      setNewUser({ email: '', name: '', role: 'CHECKIN_STAFF', password: '' });
+      setNewUser({ email: '', name: '', role: 'ADMIN', password: '' });
       fetchUsers();
     }
   };
@@ -3076,7 +3081,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <div>
           <h3 className="font-bold text-base text-slate-900">Manajemen Pengguna &amp; Hak Akses</h3>
-          <p className="text-xs text-slate-500">Kelola akun administrator, event admin, dan staff check-in database Supabase</p>
+          <p className="text-xs text-slate-500">Kelola akun Super Admin, Admin Operasional, dan Staff Check-In</p>
         </div>
         <button onClick={() => setShowAddModal(true)} className="bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow">
           <UserPlus size={16} /> Tambah Pengguna Baru
@@ -3114,9 +3119,11 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
                     <td className="p-3">
                       <span className={`px-2 py-1 rounded text-[10px] font-bold ${
                         u.role === 'SUPER_ADMIN' ? 'bg-purple-100 text-purple-800' :
-                        u.role === 'EVENT_ADMIN' ? 'bg-blue-100 text-blue-800' : 'bg-teal-100 text-teal-800'
+                        u.role === 'ADMIN' ? 'bg-teal-100 text-teal-800' :
+                        u.role === 'EVENT_ADMIN' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-800'
                       }`}>
                         {u.role === 'SUPER_ADMIN' && '🛡️ Super Admin'}
+                        {u.role === 'ADMIN' && '👤 Admin (Utama + Jemaat & CRM)'}
                         {u.role === 'EVENT_ADMIN' && '📅 Event Admin'}
                         {u.role === 'CHECKIN_STAFF' && '🎟️ Staff Check-In'}
                       </span>
@@ -3148,11 +3155,11 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
             <form onSubmit={handleAddUser} className="p-6 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Nama Lengkap *</label>
-                <input required type="text" value={newUser.name} onChange={e => setNewUser({...newUser, name: e.target.value})} placeholder="Contoh: Budi Santoso" className="w-full p-2.5 border rounded-lg border-slate-300" />
+                <input required type="text" value={newUser.name} onChange={e => setNewUser({...newUser, name: e.target.value})} placeholder="Contoh: Admin GII Holis" className="w-full p-2.5 border rounded-lg border-slate-300" />
               </div>
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Email Login *</label>
-                <input required type="email" value={newUser.email} onChange={e => setNewUser({...newUser, email: e.target.value})} placeholder="budi@giiholis.org" className="w-full p-2.5 border rounded-lg border-slate-300" />
+                <input required type="email" value={newUser.email} onChange={e => setNewUser({...newUser, email: e.target.value})} placeholder="admin@giiholis.org" className="w-full p-2.5 border rounded-lg border-slate-300" />
               </div>
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Password Login *</label>
@@ -3161,9 +3168,9 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Hak Akses (Role)</label>
                 <select value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300 font-medium">
-                  <option value="CHECKIN_STAFF">Staff Check-In (Scanner QR)</option>
-                  <option value="EVENT_ADMIN">Event Admin (Kelola Acara &amp; Pendaftaran)</option>
-                  <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
+                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; CRM)</option>
+                  <option value="SUPER_ADMIN">Super Admin (Akses Semua Menu)</option>
+                  <option value="CHECKIN_STAFF">Staff Check-In (Hanya Scanner QR)</option>
                 </select>
               </div>
               <div className="flex justify-end gap-2 pt-4 border-t">
@@ -3196,9 +3203,9 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Hak Akses (Role)</label>
                 <select value={editUser.role} onChange={e => setEditUser({...editUser, role: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300 font-medium">
-                  <option value="CHECKIN_STAFF">Staff Check-In (Scanner QR Code)</option>
-                  <option value="EVENT_ADMIN">Event Admin (Kelola Acara &amp; Pendaftaran)</option>
-                  <option value="SUPER_ADMIN">Super Admin (Akses Penuh)</option>
+                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; CRM)</option>
+                  <option value="SUPER_ADMIN">Super Admin (Akses Semua Menu)</option>
+                  <option value="CHECKIN_STAFF">Staff Check-In (Hanya Scanner QR)</option>
                 </select>
               </div>
               <div>
