@@ -2253,17 +2253,52 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
   );
 }
 // ==========================================
-// MODULE 3: CHECK-IN SCANNER QR REAL (CDN VERSION)
+// MODULE 3: CHECK-IN SCANNER QR REAL (ANTI-DOUBLE SCAN + TOMBOL LANJUT)
 // ==========================================
+function playBeepSound(type = 'success') {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === 'success') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.3);
+    } else {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, ctx.currentTime);
+      osc.frequency.setValueAtTime(165, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    }
+  } catch (e) {
+    // Abaikan jika audio diblokir browser
+  }
+}
+
 function CheckInModule({ showToast, onCheckInSuccess }) {
   const [scanResult, setScanResult] = useState(null);
   const [loadingCheckIn, setLoadingCheckIn] = useState(false);
+  const [isScannerPaused, setIsScannerPaused] = useState(false);
   const [manualTicketInput, setManualTicketInput] = useState('');
   const [recentCheckIns, setRecentCheckIns] = useState([]);
   const [cameraError, setCameraError] = useState(null);
 
+  const isProcessingRef = React.useRef(false);
+  const scannerRef = React.useRef(null);
+
   useEffect(() => {
-    let html5QrCode = null;
     let isMounted = true;
 
     const loadScriptAndStart = () => {
@@ -2287,27 +2322,36 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
     const initScanner = async () => {
       try {
         if (!document.getElementById("reader")) return;
-        html5QrCode = new window.Html5Qrcode("reader");
+        const html5QrCode = new window.Html5Qrcode("reader");
+        scannerRef.current = html5QrCode;
 
         const config = { 
           fps: 10, 
-          qrbox: { width: 250, height: 250 },
+          qrbox: { width: 240, height: 240 },
           aspectRatio: 1.0
         };
 
         await html5QrCode.start(
           { facingMode: "environment" },
           config,
-          (decodedText) => handleProcessCheckIn(decodedText.trim())
+          (decodedText) => {
+            if (!isProcessingRef.current) {
+              handleProcessCheckIn(decodedText.trim(), true);
+            }
+          }
         );
       } catch (err) {
         console.warn("Gagal pakai kamera belakang, mencoba kamera default:", err);
         try {
-          if (html5QrCode && isMounted) {
-            await html5QrCode.start(
+          if (scannerRef.current && isMounted) {
+            await scannerRef.current.start(
               { facingMode: "user" },
-              { fps: 10, qrbox: { width: 250, height: 250 } },
-              (decodedText) => handleProcessCheckIn(decodedText.trim())
+              { fps: 10, qrbox: { width: 240, height: 240 } },
+              (decodedText) => {
+                if (!isProcessingRef.current) {
+                  handleProcessCheckIn(decodedText.trim(), true);
+                }
+              }
             );
           }
         } catch (fallbackErr) {
@@ -2323,16 +2367,41 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
 
     return () => {
       isMounted = false;
-      if (html5QrCode && html5QrCode.isScanning) {
-        html5QrCode.stop().then(() => html5QrCode.clear()).catch(err => console.error("Error stop scanner:", err));
+      if (scannerRef.current && scannerRef.current.isScanning) {
+        scannerRef.current.stop().then(() => scannerRef.current.clear()).catch(err => console.error("Error stop scanner:", err));
       }
     };
   }, []);
 
-  const handleProcessCheckIn = async (rawTicketId) => {
-    if (loadingCheckIn) return;
+  const handleResumeScanner = () => {
+    setScanResult(null);
+    setIsScannerPaused(false);
+    isProcessingRef.current = false;
+    try {
+      if (scannerRef.current && scannerRef.current.getState() === 3) {
+        scannerRef.current.resume();
+      }
+    } catch (e) {
+      // Abaikan jika state tidak perlu resume
+    }
+  };
+
+  const handleProcessCheckIn = async (rawTicketId, fromCamera = false) => {
+    if (isProcessingRef.current) return;
+    isProcessingRef.current = true;
     setLoadingCheckIn(true);
     setScanResult(null);
+
+    if (fromCamera) {
+      setIsScannerPaused(true);
+      try {
+        if (scannerRef.current && scannerRef.current.isScanning) {
+          scannerRef.current.pause(true);
+        }
+      } catch (e) {
+        // Abaikan jika pause gagal
+      }
+    }
 
     let cleanTicketId = rawTicketId.trim();
     if (cleanTicketId.includes('TKT-')) {
@@ -2347,6 +2416,8 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
       .single();
 
     if (error || !ticket) {
+      playBeepSound('error');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       setScanResult({
         status: 'INVALID',
         message: `Tiket "${cleanTicketId}" Tidak Ditemukan!`,
@@ -2354,10 +2425,13 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
       });
       if (showToast) showToast(`Tiket ${cleanTicketId} tidak valid!`, 'error');
       setLoadingCheckIn(false);
+      if (!fromCamera) isProcessingRef.current = false;
       return;
     }
 
     if (ticket.checked_in) {
+      playBeepSound('error');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       setScanResult({
         status: 'ALREADY_USED',
         message: `TIKET SUDAH TERPAKAI!`,
@@ -2366,25 +2440,43 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
       });
       if (showToast) showToast(`Tiket ${ticket.name} sudah dipakai pada ${ticket.check_in_time}`, 'error');
       setLoadingCheckIn(false);
+      if (!fromCamera) isProcessingRef.current = false;
       return;
     }
 
     const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
     
-    const { error: updateError } = await supabase
+    const { data: updatedRows, error: updateError } = await supabase
       .from('registration_members')
       .update({ 
         checked_in: true, 
         check_in_time: nowTime 
       })
-      .eq('id', ticket.id);
+      .eq('id', ticket.id)
+      .eq('checked_in', false)
+      .select();
 
     if (updateError) {
+      playBeepSound('error');
       setScanResult({
         status: 'ERROR',
         message: `Gagal Update Status: ${updateError.message}`
       });
       setLoadingCheckIn(false);
+      if (!fromCamera) isProcessingRef.current = false;
+      return;
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      playBeepSound('error');
+      setScanResult({
+        status: 'ALREADY_USED',
+        message: `TIKET SUDAH TERPAKAI!`,
+        ticket,
+        checkInTime: nowTime
+      });
+      setLoadingCheckIn(false);
+      if (!fromCamera) isProcessingRef.current = false;
       return;
     }
 
@@ -2403,6 +2495,9 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
       }
     }
 
+    playBeepSound('success');
+    if (navigator.vibrate) navigator.vibrate(120);
+
     const successData = {
       status: 'SUCCESS',
       message: 'VERIFIKASI BERHASIL',
@@ -2410,17 +2505,21 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
     };
 
     setScanResult(successData);
-    setRecentCheckIns(prev => [successData.ticket, ...prev.slice(0, 4)]);
+    setRecentCheckIns(prev => {
+      const filtered = prev.filter(item => item.id !== successData.ticket.id);
+      return [successData.ticket, ...filtered.slice(0, 9)];
+    });
     if (showToast) showToast(`Check-in Berhasil: ${ticket.name} (${ticket.ticket_id})`);
     if (onCheckInSuccess) onCheckInSuccess();
     
     setLoadingCheckIn(false);
+    if (!fromCamera) isProcessingRef.current = false;
   };
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
     if (manualTicketInput.trim()) {
-      handleProcessCheckIn(manualTicketInput.trim().toUpperCase());
+      handleProcessCheckIn(manualTicketInput.trim().toUpperCase(), false);
       setManualTicketInput('');
     }
   };
@@ -2432,17 +2531,47 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
           <h3 className="font-bold text-base text-slate-900">Scanner Tiket QR (Pintu Masuk)</h3>
           <p className="text-xs text-slate-500">Arahkan kamera ke QR Code E-Tiket jemaat untuk verifikasi kehadiran real-time</p>
         </div>
-        <span className="px-3 py-1 bg-teal-50 text-teal-700 text-xs font-bold rounded-full border border-teal-200 w-fit">
-          🟢 Scanner Aktif
+        <span className={`px-3 py-1 text-xs font-bold rounded-full border w-fit ${
+          isScannerPaused 
+            ? 'bg-amber-50 text-amber-700 border-amber-200' 
+            : 'bg-teal-50 text-teal-700 border-teal-200'
+        }`}>
+          {isScannerPaused ? '⏸️ Menunggu Konfirmasi Petugas' : '🟢 Kamera Siap Scan'}
         </span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-          <h4 className="font-bold text-xs text-slate-700 uppercase tracking-wider">Kamera Pemindai</h4>
+          <div className="flex items-center justify-between">
+            <h4 className="font-bold text-xs text-slate-700 uppercase tracking-wider">Kamera Pemindai</h4>
+            {isScannerPaused && (
+              <button
+                type="button"
+                onClick={handleResumeScanner}
+                className="text-xs font-bold text-teal-700 hover:text-teal-800 underline"
+              >
+                Aktifkan Kamera Lagi
+              </button>
+            )}
+          </div>
           
-          <div className="overflow-hidden rounded-xl border-2 border-slate-200 bg-slate-900 min-h-[280px] flex items-center justify-center relative">
-            <div id="reader" className="w-full h-full min-h-[250px]"></div>
+          <div className="overflow-hidden rounded-xl border-2 border-slate-200 bg-slate-900 min-h-[260px] flex items-center justify-center relative">
+            <div id="reader" className="w-full h-full min-h-[240px]"></div>
+
+            {isScannerPaused && !loadingCheckIn && (
+              <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center space-y-3 z-10">
+                <p className="text-xs text-slate-300 font-medium">
+                  Pemindaian dijeda sementara agar tidak terjadi double-scan.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResumeScanner}
+                  className="px-5 py-3 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-teal-600/30 flex items-center gap-2 transition"
+                >
+                  <Camera size={16} /> Scan Peserta Berikutnya
+                </button>
+              </div>
+            )}
           </div>
 
           {cameraError && (
@@ -2475,64 +2604,103 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
             {loadingCheckIn ? (
               <div className="text-center py-8 space-y-2">
                 <div className="w-8 h-8 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                <p className="text-xs text-slate-500 font-medium">Memverifikasi data...</p>
+                <p className="text-xs text-slate-500 font-medium">Memverifikasi tiket ke database...</p>
               </div>
             ) : !scanResult ? (
               <div className="text-center py-8 text-slate-400 space-y-2">
                 <QrCode size={48} className="mx-auto text-slate-300" />
-                <p className="text-xs">Scan QR tiket di sebelah kiri untuk melihat status verifikasi</p>
+                <p className="text-xs">Arahkan kamera ke QR Code tiket untuk melihat status verifikasi</p>
               </div>
             ) : scanResult.status === 'SUCCESS' ? (
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 text-center space-y-3">
-                <div className="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto text-xl font-bold shadow-md">
+              <div className="bg-emerald-50 border-2 border-emerald-400 rounded-xl p-5 text-center space-y-3 shadow-sm">
+                <div className="w-14 h-14 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto text-2xl font-bold shadow-md">
                   ✓
                 </div>
                 <div>
-                  <span className="bg-emerald-200 text-emerald-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">VERIFIKASI BERHASIL</span>
-                  <h3 className="font-bold text-lg text-slate-900 mt-1">{scanResult.ticket.name}</h3>
-                  <p className="text-xs text-slate-600 font-mono">Kode Tiket: {scanResult.ticket.ticket_id} ({scanResult.ticket.category})</p>
+                  <span className="bg-emerald-200 text-emerald-900 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                    ✅ VERIFIKASI BERHASIL (SILAKAN MASUK)
+                  </span>
+                  <h3 className="font-black text-xl text-slate-900 mt-2">{scanResult.ticket.name}</h3>
+                  <p className="text-xs text-slate-600 font-mono mt-0.5">
+                    {scanResult.ticket.ticket_id} • {scanResult.ticket.category}
+                  </p>
                 </div>
-                <div className="text-xs text-slate-500 pt-2 border-t border-emerald-200">
+                <div className="text-xs text-emerald-800 pt-2 border-t border-emerald-200">
                   Waktu Masuk: <strong>{scanResult.ticket.check_in_time}</strong>
                 </div>
+                {isScannerPaused && (
+                  <button
+                    type="button"
+                    onClick={handleResumeScanner}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center justify-center gap-2"
+                  >
+                    <Camera size={16} /> Scan Peserta Berikutnya
+                  </button>
+                )}
               </div>
             ) : scanResult.status === 'ALREADY_USED' ? (
-              <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 text-center space-y-3">
-                <div className="w-12 h-12 bg-rose-500 text-white rounded-full flex items-center justify-center mx-auto text-xl font-bold shadow-md">
+              <div className="bg-rose-50 border-2 border-rose-400 rounded-xl p-5 text-center space-y-3 shadow-sm">
+                <div className="w-14 h-14 bg-rose-500 text-white rounded-full flex items-center justify-center mx-auto text-2xl font-bold shadow-md">
                   ✕
                 </div>
                 <div>
-                  <span className="bg-rose-200 text-rose-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">TIKET SUDAH TERPAKAI</span>
-                  <h3 className="font-bold text-lg text-slate-900 mt-1">{scanResult.ticket.name}</h3>
-                  <p className="text-xs text-rose-700 font-medium mt-1">
+                  <span className="bg-rose-200 text-rose-900 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                    ⛔ TIKET SUDAH TERPAKAI
+                  </span>
+                  <h3 className="font-black text-xl text-slate-900 mt-2">{scanResult.ticket.name}</h3>
+                  <p className="text-xs text-rose-700 font-semibold mt-1">
                     Tiket ini sudah pernah di-scan sebelumnya pada <strong>{scanResult.checkInTime}</strong>
                   </p>
                 </div>
+                {isScannerPaused && (
+                  <button
+                    type="button"
+                    onClick={handleResumeScanner}
+                    className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center justify-center gap-2"
+                  >
+                    <Camera size={16} /> Scan Peserta Berikutnya
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-center space-y-3">
-                <div className="w-12 h-12 bg-amber-500 text-white rounded-full flex items-center justify-center mx-auto text-xl font-bold shadow-md">
+              <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-5 text-center space-y-3 shadow-sm">
+                <div className="w-14 h-14 bg-amber-500 text-white rounded-full flex items-center justify-center mx-auto text-2xl font-bold shadow-md">
                   !
                 </div>
                 <div>
-                  <span className="bg-amber-200 text-amber-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">TIKET INVALID</span>
-                  <p className="text-xs text-amber-800 font-medium mt-1">{scanResult.message}</p>
+                  <span className="bg-amber-200 text-amber-900 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                    ⚠️ TIKET TIDAK VALID
+                  </span>
+                  <p className="text-xs text-amber-900 font-bold mt-2">{scanResult.message}</p>
                 </div>
+                {isScannerPaused && (
+                  <button
+                    type="button"
+                    onClick={handleResumeScanner}
+                    className="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center justify-center gap-2"
+                  >
+                    <Camera size={16} /> Scan Ulang / Peserta Berikutnya
+                  </button>
+                )}
               </div>
             )}
           </div>
 
           {recentCheckIns.length > 0 && (
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-2">
-              <h5 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Riwayat Scan Sesi Ini</h5>
+              <h5 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                Riwayat Check-In Berhasil Sesi Ini ({recentCheckIns.length})
+              </h5>
               <div className="space-y-1.5">
                 {recentCheckIns.map(item => (
-                  <div key={item.id} className="p-2 bg-slate-50 rounded-lg flex justify-between items-center text-xs border border-slate-100">
+                  <div key={item.id} className="p-2.5 bg-slate-50 rounded-lg flex justify-between items-center text-xs border border-slate-100">
                     <div>
                       <span className="font-bold text-slate-900">{item.name}</span>
                       <span className="text-[10px] text-slate-500 font-mono ml-2">({item.ticket_id})</span>
                     </div>
-                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">{item.check_in_time}</span>
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                      ✓ {item.check_in_time}
+                    </span>
                   </div>
                 ))}
               </div>
