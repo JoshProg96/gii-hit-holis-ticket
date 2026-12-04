@@ -9,9 +9,9 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import PublicTicketPage, {
-  buildSelfSaveWaLink,
   buildAdminToUserWaLink,
 } from './components/PublicTicketPage';
+import { downloadSingleTicketImage, downloadAllTicketsImages } from './utils/ticketDownloader';
 import ContactsBirthdayModule from './components/ContactsBirthdayModule';
 
 // ==========================================
@@ -232,6 +232,7 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
   const [loadingEvent, setLoadingEvent] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successRegistration, setSuccessRegistration] = useState(null);
+  const [downloadingTicketId, setDownloadingTicketId] = useState(null);
 
   const [regType, setRegType] = useState('INDIVIDUAL');
   const [phoneError, setPhoneError] = useState('');
@@ -533,89 +534,119 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
             </div>
 
             {isQrEnabled ? (
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-teal-400 uppercase tracking-wider text-center">Daftar E-Tiket &amp; Kode QR</h4>
-                {successRegistration.tickets.map((tkt, idx) => (
-                  <div key={tkt.id} className="bg-white text-slate-900 p-4 rounded-xl shadow border border-slate-200 flex flex-col items-center text-center space-y-2">
-                    <div className="w-full flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
-                      <span>TIKET #{idx + 1}</span>
-                      <span className="text-teal-700">Umum</span>
-                    </div>
-                    <div className="font-bold text-sm text-slate-900">{tkt.name}</div>
-                    
-                    <img 
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${tkt.ticket_id}`} 
-                      alt="QR Code Tiket" 
-                      className="w-36 h-36 border p-1 rounded bg-white shadow-sm"
-                    />
-                    
-                    <div className="font-mono text-xs font-bold text-teal-700 tracking-wider bg-slate-100 px-3 py-1 rounded">
-                      {tkt.ticket_id}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700 text-center space-y-1">
-                  <div className="text-emerald-400 text-xs font-bold">✓ Data Pendaftaran Berhasil Disimpan</div>
-                  <p className="text-[11px] text-slate-400">
-                    Acara ini tidak memerlukan E-Tiket QR Code. Berikut daftar peserta yang terdaftar:
-                  </p>
-                </div>
+           <div className="space-y-3">
+             <h4 className="text-xs font-bold text-teal-400 uppercase tracking-wider text-center">Daftar E-Tiket &amp; Kode QR</h4>
+             {successRegistration.tickets.map((tkt, idx) => (
+               <div key={tkt.id} className="bg-white text-slate-900 p-4 rounded-xl shadow border border-slate-200 flex flex-col items-center text-center space-y-2.5">
+                 <div className="w-full flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
+                   <span>TIKET #{idx + 1}</span>
+                   <span className="text-teal-700">Umum</span>
+                 </div>
+                 <div className="font-bold text-sm text-slate-900">{tkt.name}</div>
 
-                <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider">Daftar Peserta ({successRegistration.tickets.length} Orang):</div>
-                  {successRegistration.tickets.map((tkt, idx) => (
-                    <div key={tkt.id} className="bg-slate-950 p-3 rounded-lg border border-slate-800 flex justify-between items-center text-xs">
-                      <div>
-                        <span className="text-slate-400 font-mono mr-2">#{idx + 1}</span>
-                        <strong className="text-white">{tkt.name}</strong>
-                      </div>
-                      <span className="text-[10px] text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20 font-mono">
-                        {tkt.ticket_id}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+                 <img 
+                   src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${tkt.ticket_id}`} 
+                   alt="QR Code Tiket" 
+                   className="w-36 h-36 border p-1 rounded bg-white shadow-sm"
+                 />
 
-          <div className="pt-2 text-center space-y-2.5">
-            {isQrEnabled && (
-              <a
-                href={buildSelfSaveWaLink({
-                  regId: successRegistration.regId,
-                  eventName: successRegistration.event.name,
-                  picName: successRegistration.mainContact.name,
-                  userPhone: successRegistration.mainContact.whatsapp,
-                  totalTickets: successRegistration.tickets.length,
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2"
-              >
-                <MessageSquare size={16} /> Simpan E-Tiket ke WhatsApp Saya
-              </a>
-            )}
+                 <div className="font-mono text-xs font-bold text-teal-700 tracking-wider bg-slate-100 px-3 py-1 rounded">
+                   {tkt.ticket_id}
+                 </div>
 
-            <button 
-              onClick={() => {
-                setSuccessRegistration(null);
-                setFormData({ name: '', whatsapp: '', email: '', notes: '' });
-                setCustomAnswers({});
-                setMembers([]);
-              }} 
-              className="w-full py-3 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-teal-600/30 transition"
-            >
-              ➕ Daftarkan Peserta / Keluarga Lainnya
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+                 <button
+                   type="button"
+                   disabled={downloadingTicketId === tkt.id}
+                   onClick={async () => {
+                     setDownloadingTicketId(tkt.id);
+                     try {
+                       await downloadSingleTicketImage({
+                         ticket: tkt,
+                         index: idx,
+                         eventName: successRegistration.event.name,
+                         eventDate: successRegistration.event.date,
+                         eventVenue: successRegistration.event.venue,
+                       });
+                     } finally {
+                       setDownloadingTicketId(null);
+                     }
+                   }}
+                   className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition disabled:opacity-50"
+                 >
+                   <Download size={14} />
+                   {downloadingTicketId === tkt.id ? 'Menyimpan...' : 'Simpan Gambar Tiket Ini'}
+                 </button>
+               </div>
+             ))}
+           </div>
+         ) : (
+           <div className="space-y-3">
+             <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700 text-center space-y-1">
+               <div className="text-emerald-400 text-xs font-bold">✓ Data Pendaftaran Berhasil Disimpan</div>
+               <p className="text-[11px] text-slate-400">
+                 Acara ini tidak memerlukan E-Tiket QR Code. Berikut daftar peserta yang terdaftar:
+               </p>
+             </div>
+
+             <div className="space-y-2">
+               <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider">Daftar Peserta ({successRegistration.tickets.length} Orang):</div>
+               {successRegistration.tickets.map((tkt, idx) => (
+                 <div key={tkt.id} className="bg-slate-950 p-3 rounded-lg border border-slate-800 flex justify-between items-center text-xs">
+                   <div>
+                     <span className="text-slate-400 font-mono mr-2">#{idx + 1}</span>
+                     <strong className="text-white">{tkt.name}</strong>
+                   </div>
+                   <span className="text-[10px] text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20 font-mono">
+                     {tkt.ticket_id}
+                   </span>
+                 </div>
+               ))}
+             </div>
+           </div>
+         )}
+       </div>
+
+       <div className="pt-2 text-center space-y-2.5">
+         {isQrEnabled && (
+           <button
+             type="button"
+             disabled={downloadingTicketId === 'ALL'}
+             onClick={async () => {
+               setDownloadingTicketId('ALL');
+               try {
+                 await downloadAllTicketsImages({
+                   tickets: successRegistration.tickets,
+                   eventName: successRegistration.event.name,
+                   eventDate: successRegistration.event.date,
+                   eventVenue: successRegistration.event.venue,
+                 });
+               } finally {
+                 setDownloadingTicketId(null);
+               }
+             }}
+             className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2 disabled:opacity-50"
+           >
+             <Download size={16} />
+             {downloadingTicketId === 'ALL'
+               ? 'Menyimpan E-Tiket ke Perangkat...'
+               : successRegistration.tickets.length > 1
+                 ? `Simpan Semua (${successRegistration.tickets.length} E-Tiket) ke Perangkat`
+                 : 'Simpan E-Tiket ke HP / Perangkat Saya'}
+           </button>
+         )}
+
+         <button 
+           onClick={() => {
+             setSuccessRegistration(null);
+             setFormData({ name: '', whatsapp: '', email: '', notes: '' });
+             setCustomAnswers({});
+             setMembers([]);
+           }} 
+           className="w-full py-3 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-teal-600/30 transition"
+         >
+           ➕ Daftarkan Peserta / Keluarga Lainnya
+         </button>
+       </div>
 
   return (
     <div className="min-h-screen bg-slate-900 p-4 md:p-8 flex flex-col items-center justify-center">
