@@ -11,7 +11,7 @@ import { supabase } from './supabaseClient';
 import PublicTicketPage, {
   buildAdminToUserWaLink,
 } from './components/PublicTicketPage';
-import { downloadSingleTicketImage, downloadAllTicketsImages } from './utils/ticketDownloader';
+import { downloadSingleTicketImage } from './utils/ticketDownloader';
 import ContactsBirthdayModule from './components/ContactsBirthdayModule';
 
 // ==========================================
@@ -567,14 +567,16 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
                             eventDate: successRegistration.event.date,
                             eventVenue: successRegistration.event.venue,
                           });
+                        } catch (err) {
+                          alert('Gagal menyimpan QR Code: ' + (err?.message || 'Silakan screenshot layar ini.'));
                         } finally {
                           setDownloadingTicketId(null);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition disabled:opacity-50"
                     >
                       <Download size={14} />
-                      {downloadingTicketId === tkt.id ? 'Menyimpan...' : 'Simpan Gambar Tiket Ini'}
+                      {downloadingTicketId === tkt.id ? 'Menyimpan...' : 'Simpan QR Code ini'}
                     </button>
                   </div>
                 ))}
@@ -607,34 +609,6 @@ function PublicRegisterPage({ eventId, onBackToAdmin }) {
           </div>
 
           <div className="pt-2 text-center space-y-2.5">
-            {isQrEnabled && (
-              <button
-                type="button"
-                disabled={downloadingTicketId === 'ALL'}
-                onClick={async () => {
-                  setDownloadingTicketId('ALL');
-                  try {
-                    await downloadAllTicketsImages({
-                      tickets: successRegistration.tickets,
-                      eventName: successRegistration.event.name,
-                      eventDate: successRegistration.event.date,
-                      eventVenue: successRegistration.event.venue,
-                    });
-                  } finally {
-                    setDownloadingTicketId(null);
-                  }
-                }}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <Download size={16} />
-                {downloadingTicketId === 'ALL'
-                  ? 'Menyimpan E-Tiket ke Perangkat...'
-                  : successRegistration.tickets.length > 1
-                    ? `Simpan Semua (${successRegistration.tickets.length} E-Tiket) ke Perangkat`
-                    : 'Simpan E-Tiket ke HP / Perangkat Saya'}
-              </button>
-            )}
-
             <button 
               onClick={() => {
                 setSuccessRegistration(null);
