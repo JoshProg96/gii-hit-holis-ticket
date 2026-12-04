@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, MapPin, Ticket, CheckCircle2, MessageCircle, AlertCircle, ArrowLeft } from 'lucide-react';
+import { Calendar, MapPin, Ticket, CheckCircle2, Download, AlertCircle, ArrowLeft } from 'lucide-react';
+import { downloadSingleTicketImage, downloadAllTicketsImages } from '../utils/ticketDownloader';
 
 export function formatWaPhone(phone) {
   if (!phone) return '';
@@ -14,27 +15,7 @@ export function getPublicTicketUrl(regId) {
   return `${origin}/#/ticket/${encodeURIComponent(regId)}`;
 }
 
-// 1. Link wa.me untuk Jemaat -> Simpan ke WA Diri Sendiri (Message Yourself)
-export function buildSelfSaveWaLink({ regId, eventName, picName, userPhone, totalTickets }) {
-  const ticketUrl = getPublicTicketUrl(regId);
-  const text = [
-    `*E-Tiket Resmi GII Holis*`,
-    ``,
-    `• *Acara:* ${eventName}`,
-    `• *Nama Pendaftar:* ${picName}`,
-    `• *Jumlah Tiket:* ${totalTickets} Orang`,
-    ``,
-    `Buka E-Tiket & QR Code di sini:`,
-    ticketUrl
-  ].join('\n');
-
-  const targetPhone = formatWaPhone(userPhone);
-  return targetPhone
-    ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(text)}`
-    : `https://wa.me/?text=${encodeURIComponent(text)}`;
-}
-
-// 2. Link wa.me untuk Admin (via WA LEVIN) -> Kirim Ulang ke Jemaat
+// Link wa.me cadangan jika Admin ingin kirim ulang link tiket ke Jemaat
 export function buildAdminToUserWaLink({ regId, eventName, picName, userPhone, totalTickets }) {
   const ticketUrl = getPublicTicketUrl(regId);
   const text = [
@@ -43,7 +24,7 @@ export function buildAdminToUserWaLink({ regId, eventName, picName, userPhone, t
     `• *Acara:* ${eventName}`,
     `• *Jumlah Tiket:* ${totalTickets} Orang`,
     ``,
-    `Silakan klik link berikut untuk membuka E-Tiket & QR Code saat check-in:`,
+    `Silakan klik link berikut untuk membuka & menyimpan E-Tiket Anda:`,
     ticketUrl
   ].join('\n');
 
@@ -54,6 +35,7 @@ export default function PublicTicketPage({ regId, supabase }) {
   const [loading, setLoading] = useState(true);
   const [registration, setRegistration] = useState(null);
   const [error, setError] = useState('');
+  const [downloadingId, setDownloadingId] = useState(null);
 
   useEffect(() => {
     async function fetchTicketData() {
@@ -117,16 +99,24 @@ export default function PublicTicketPage({ regId, supabase }) {
   const eventName = registration.events?.name || 'Acara GII Holis';
   const eventDate = registration.events?.date || '-';
   const eventVenue = registration.events?.venue || 'GII Holis Bandung';
-  const picName = registration.name || 'Jemaat';
-  const userPhone = registration.whatsapp || '';
 
-  const waSaveLink = buildSelfSaveWaLink({
-    regId: registration.id,
-    eventName,
-    picName,
-    userPhone,
-    totalTickets: tickets.length || 1,
-  });
+  const handleDownloadAll = async () => {
+    setDownloadingId('ALL');
+    try {
+      await downloadAllTicketsImages({ tickets, eventName, eventDate, eventVenue });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleDownloadOne = async (t, idx) => {
+    setDownloadingId(t.id);
+    try {
+      await downloadSingleTicketImage({ ticket: t, index: idx, eventName, eventDate, eventVenue });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 py-6 px-4">
@@ -186,29 +176,43 @@ export default function PublicTicketPage({ regId, supabase }) {
                   />
                 </div>
 
-                <div className="mt-3">
+                <div className="mt-3 flex flex-col items-center gap-2.5">
                   <span className="font-mono text-xs font-bold tracking-widest text-teal-800 bg-teal-50 border border-teal-200 py-1.5 px-3 rounded-lg inline-block">
                     {t.ticket_id}
                   </span>
+
+                  <button
+                    type="button"
+                    disabled={downloadingId === t.id}
+                    onClick={() => handleDownloadOne(t, idx)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {downloadingId === t.id ? 'Menyimpan...' : 'Simpan Gambar Tiket Ini'}
+                  </button>
                 </div>
               </div>
             );
           })}
         </div>
 
-        {/* Tombol Simpan ke WhatsApp Pribadi Jemaat */}
+        {/* Tombol Simpan Semua ke HP / Perangkat */}
         <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 shadow-xl space-y-2.5">
-          <a
-            href={waSaveLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/20"
+          <button
+            type="button"
+            disabled={downloadingId === 'ALL'}
+            onClick={handleDownloadAll}
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/20 disabled:opacity-50"
           >
-            <MessageCircle className="w-4 h-4" />
-            Simpan Link Tiket ke WhatsApp Saya
-          </a>
+            <Download className="w-4 h-4" />
+            {downloadingId === 'ALL'
+              ? 'Menyimpan E-Tiket ke Perangkat...'
+              : tickets.length > 1
+                ? `Simpan Semua (${tickets.length} E-Tiket) ke HP / Perangkat`
+                : 'Simpan E-Tiket ke HP / Perangkat Saya'}
+          </button>
           <p className="text-[11px] text-center text-slate-400">
-            Tunjukkan QR Code di atas kepada petugas di pintu masuk saat hari-H.
+            Gambar tiket otomatis tersimpan di Galeri / folder Unduhan perangkat Anda.
           </p>
         </div>
       </div>
