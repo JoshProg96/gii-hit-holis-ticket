@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, MapPin, Ticket, CheckCircle2, Download, AlertCircle, ArrowLeft } from 'lucide-react';
-import { downloadSingleTicketImage, downloadAllTicketsImages } from '../utils/ticketDownloader';
+import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
 export function formatWaPhone(phone) {
   if (!phone) return '';
@@ -100,19 +100,12 @@ export default function PublicTicketPage({ regId, supabase }) {
   const eventDate = registration.events?.date || '-';
   const eventVenue = registration.events?.venue || 'GII Holis Bandung';
 
-  const handleDownloadAll = async () => {
-    setDownloadingId('ALL');
-    try {
-      await downloadAllTicketsImages({ tickets, eventName, eventDate, eventVenue });
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
   const handleDownloadOne = async (t, idx) => {
     setDownloadingId(t.id);
     try {
       await downloadSingleTicketImage({ ticket: t, index: idx, eventName, eventDate, eventVenue });
+    } catch (err) {
+      alert('Gagal menyimpan QR Code: ' + (err?.message || 'Silakan screenshot layar ini.'));
     } finally {
       setDownloadingId(null);
     }
@@ -185,10 +178,10 @@ export default function PublicTicketPage({ regId, supabase }) {
                     type="button"
                     disabled={downloadingId === t.id}
                     onClick={() => handleDownloadOne(t, idx)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition disabled:opacity-50"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    {downloadingId === t.id ? 'Menyimpan...' : 'Simpan Gambar Tiket Ini'}
+                    {downloadingId === t.id ? 'Menyimpan...' : 'Simpan QR Code ini'}
                   </button>
                 </div>
               </div>
@@ -196,25 +189,9 @@ export default function PublicTicketPage({ regId, supabase }) {
           })}
         </div>
 
-        {/* Tombol Simpan Semua ke HP / Perangkat */}
-        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-4 shadow-xl space-y-2.5">
-          <button
-            type="button"
-            disabled={downloadingId === 'ALL'}
-            onClick={handleDownloadAll}
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/20 disabled:opacity-50"
-          >
-            <Download className="w-4 h-4" />
-            {downloadingId === 'ALL'
-              ? 'Menyimpan E-Tiket ke Perangkat...'
-              : tickets.length > 1
-                ? `Simpan Semua (${tickets.length} E-Tiket) ke HP / Perangkat`
-                : 'Simpan E-Tiket ke HP / Perangkat Saya'}
-          </button>
-          <p className="text-[11px] text-center text-slate-400">
-            Gambar tiket otomatis tersimpan di Galeri / folder Unduhan perangkat Anda.
-          </p>
-        </div>
+        <p className="text-[11px] text-center text-slate-400 pt-1">
+          Tunjukkan QR Code di atas kepada petugas di pintu masuk saat hari-H.
+        </p>
       </div>
     </div>
   );
