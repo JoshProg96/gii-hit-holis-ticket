@@ -481,6 +481,7 @@ export default function PublicRegisterPage({
         eventName: eventData.name,
         eventDate: eventData.date,
         eventVenue: eventData.venue,
+        enableQr: isQrEnabled,
       });
     }
 
