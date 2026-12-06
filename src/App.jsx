@@ -5,14 +5,39 @@ import {
   Download, Upload, CheckCircle, Copy, UserPlus, 
   FileText, Sparkles, Camera, ArrowRight, Lock, Check,
   Share2, AlertTriangle, LogOut, Menu, X, RefreshCw, Ticket, ChevronRight,
-  Edit, Trash2, RotateCcw, Sliders, ToggleLeft, ToggleRight, ListPlus
+  Edit, Trash2, RotateCcw, Sliders, ToggleLeft, ToggleRight, ListPlus,
+  Image as ImageIcon, Music, Palette
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import PublicTicketPage, {
   buildAdminToUserWaLink,
 } from './components/PublicTicketPage';
-import { downloadSingleTicketImage } from './utils/ticketDownloader';
+import PublicRegisterPage from './components/PublicRegisterPage';
+import DynamicFormBuilderModal from './components/DynamicFormBuilderModal';
 import ContactsBirthdayModule from './components/ContactsBirthdayModule';
+
+// ==========================================
+// PRESET WARNA TEMA ALA GOOGLE FORM
+// ==========================================
+const THEME_COLORS = [
+  { label: 'Teal GII', hex: '#0d9488' },
+  { label: 'Biru Natal', hex: '#1d4ed8' },
+  { label: 'Merah Maroon', hex: '#be123c' },
+  { label: 'Ungu Royal', hex: '#6d28d9' },
+  { label: 'Emas Hangat', hex: '#b45309' },
+  { label: 'Hijau Zamrud', hex: '#047857' },
+  { label: 'Hitam Elegan', hex: '#1e293b' },
+];
+
+const PAGE_BG_COLORS = [
+  { label: 'Abu Lembut', hex: '#f1f5f9' },
+  { label: 'Biru Es', hex: '#dbeafe' },
+  { label: 'Teal Muda', hex: '#ccfbf1' },
+  { label: 'Krem Hangat', hex: '#fef3c7' },
+  { label: 'Pink Lembut', hex: '#ffe4e6' },
+  { label: 'Lavender', hex: '#ede9fe' },
+  { label: 'Gelap (Dark)', hex: '#0f172a' },
+];
 
 // ==========================================
 // HELPER: TIME RANGE PICKER (JAM 00-23 & MENIT 00-59 + SELESAI)
@@ -58,7 +83,6 @@ function TimeRangePicker({ value, onChange }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
-        {/* Jam Mulai */}
         <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
           <select
             value={parsed.startHour}
@@ -85,7 +109,6 @@ function TimeRangePicker({ value, onChange }) {
 
         <span className="text-slate-400 font-bold text-xs shrink-0">s/d</span>
 
-        {/* Jam Selesai */}
         <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
           <select
             value={parsed.endHour}
@@ -222,690 +245,6 @@ function Login({ onLoginSuccess }) {
 }
 
 // ==========================================
-// COMPONENT: PUBLIC FORM REGISTRATION
-// ==========================================
-function PublicRegisterPage({ eventId, onBackToAdmin }) {
-  const [eventData, setEventData] = useState(null);
-  const [customFields, setCustomFields] = useState([]);
-  const [customAnswers, setCustomAnswers] = useState({});
-  const [optionCounts, setOptionCounts] = useState({});
-  const [loadingEvent, setLoadingEvent] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [successRegistration, setSuccessRegistration] = useState(null);
-  const [downloadingTicketId, setDownloadingTicketId] = useState(null);
-
-  const [regType, setRegType] = useState('INDIVIDUAL');
-  const [phoneError, setPhoneError] = useState('');
-  const [emailError, setEmailError] = useState('');
-
-  const [formData, setFormData] = useState({
-    name: '',
-    whatsapp: '',
-    email: '',
-    notes: ''
-  });
-
-  const [members, setMembers] = useState([]);
-
-  useEffect(() => {
-    const fetchEventAndData = async () => {
-      setLoadingEvent(true);
-      
-      const { data: event } = await supabase.from('events').select('*').eq('id', eventId).single();
-      if (event) {
-        setEventData(event);
-        if (!event.allow_family) setRegType('INDIVIDUAL');
-      }
-
-      const { data: fields } = await supabase
-        .from('event_form_fields')
-        .select('*')
-        .eq('event_id', eventId)
-        .order('order_index', { ascending: true });
-
-      if (fields) setCustomFields(fields);
-
-      const { data: answersData } = await supabase
-        .from('registration_answers')
-        .select('answer_value, registration_id, registrations!inner(event_id, registration_members(id))')
-        .eq('registrations.event_id', eventId);
-
-      const counts = {};
-      if (answersData) {
-        answersData.forEach(ans => {
-          const ticketCount = ans.registrations?.registration_members?.length || 1;
-          const val = ans.answer_value;
-          counts[val] = (counts[val] || 0) + ticketCount;
-        });
-      }
-      setOptionCounts(counts);
-
-      setLoadingEvent(false);
-    };
-
-    if (eventId) fetchEventAndData();
-  }, [eventId]);
-
-  const handlePhoneChange = (e) => {
-    let rawInput = e.target.value;
-    let digitsOnly = rawInput.replace(/\D/g, '');
-    if (digitsOnly.startsWith('62')) digitsOnly = digitsOnly.substring(2);
-    else if (digitsOnly.startsWith('0')) digitsOnly = digitsOnly.substring(1);
-
-    setFormData(prev => ({ ...prev, whatsapp: digitsOnly }));
-
-    if (digitsOnly.length > 0 && digitsOnly.length < 8) {
-      setPhoneError('Nomor WhatsApp terlalu pendek (min 9-13 digit).');
-    } else {
-      setPhoneError('');
-    }
-  };
-
-  const handleEmailChange = (e) => {
-    const val = e.target.value;
-    setFormData(prev => ({ ...prev, email: val }));
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (val && !emailRegex.test(val)) {
-      setEmailError('Format email tidak valid (contoh: nama@domain.com).');
-    } else {
-      setEmailError('');
-    }
-  };
-
-  const handleCustomAnswerChange = (fieldId, value) => {
-    setCustomAnswers(prev => ({ ...prev, [fieldId]: value }));
-  };
-
-  const handleAddMember = () => {
-    setMembers([...members, { name: '' }]);
-  };
-
-  const handleRemoveMember = (index) => {
-    setMembers(members.filter((_, i) => i !== index));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    const isEmailEnabled = eventData?.require_email ?? true;
-
-    if (phoneError || (isEmailEnabled && emailError)) {
-      alert('Mohon perbaiki data kontak yang belum sesuai.');
-      return;
-    }
-
-    if (!formData.whatsapp || formData.whatsapp.length < 8) {
-      setPhoneError('Mohon masukkan nomor WhatsApp yang valid.');
-      return;
-    }
-
-    const validExtraMembers = regType === 'GROUP' 
-      ? members.filter(m => m.name.trim() !== '') 
-      : [];
-    const totalRequestedTickets = 1 + validExtraMembers.length;
-
-    if (eventData.capacity && eventData.capacity > 0) {
-      if ((eventData.registered + totalRequestedTickets) > eventData.capacity) {
-        alert(`⚠️ Pendaftaran Ditolak:\n\nKuota total acara tersisa ${eventData.capacity - eventData.registered} porsi, tidak mencukupi untuk ${totalRequestedTickets} orang.`);
-        return;
-      }
-    }
-
-    for (const field of customFields) {
-      if (field.is_required && !customAnswers[field.id]) {
-        alert(`Mohon isi pertanyaan wajib: "${field.label}"`);
-        return;
-      }
-
-      if (['radio', 'dropdown'].includes(field.field_type) && customAnswers[field.id]) {
-        const chosenVal = customAnswers[field.id];
-        const fieldOptions = field.options || [];
-        const optionObj = fieldOptions.find(o => (typeof o === 'object' ? o.label === chosenVal : o === chosenVal));
-
-        if (optionObj && typeof optionObj === 'object' && optionObj.quota) {
-          const currentCount = optionCounts[chosenVal] || 0;
-          const maxQuota = parseInt(optionObj.quota, 10);
-
-          if (maxQuota > 0 && (currentCount + totalRequestedTickets) > maxQuota) {
-            alert(`⚠️ Kuota Penuh:\n\nPilihan "${chosenVal}" tersisa ${maxQuota - currentCount} porsi, tidak mencukupi untuk ${totalRequestedTickets} orang.\n\nSilakan pilih opsi yang lain.`);
-            return;
-          }
-        }
-      }
-    }
-
-    setSubmitting(true);
-    const fullFormattedPhone = `+62${formData.whatsapp}`;
-    const cleanInputName = formData.name.trim();
-
-    const { data: duplicateCheck } = await supabase
-      .from('registrations')
-      .select('id, name, whatsapp')
-      .eq('event_id', eventId)
-      .eq('whatsapp', fullFormattedPhone)
-      .ilike('name', cleanInputName)
-      .maybeSingle();
-
-    if (duplicateCheck) {
-      alert(`⚠️ Pendaftaran Ditolak:\n\nNama "${cleanInputName}" dengan Nomor WhatsApp (${fullFormattedPhone}) sudah pernah terdaftar pada acara ini.`);
-      setSubmitting(false);
-      return;
-    }
-
-    const regId = `REG-${Date.now()}`;
-
-    const { error: regError } = await supabase.from('registrations').insert([{
-      id: regId,
-      event_id: eventId,
-      name: cleanInputName,
-      whatsapp: fullFormattedPhone,
-      email: isEmailEnabled ? formData.email : '',
-      notes: formData.notes || ''
-    }]);
-
-    if (regError) {
-      alert(`Gagal mendaftar: ${regError.message}`);
-      setSubmitting(false);
-      return;
-    }
-
-    const answerPayloads = Object.keys(customAnswers)
-      .filter(fieldId => customAnswers[fieldId] !== '')
-      .map(fieldId => ({
-        registration_id: regId,
-        field_id: fieldId,
-        answer_value: String(customAnswers[fieldId])
-      }));
-
-    if (answerPayloads.length > 0) {
-      await supabase.from('registration_answers').insert(answerPayloads);
-    }
-
-    let memberPayloads = [
-      {
-        id: `MEM-${Date.now()}-0`,
-        registration_id: regId,
-        ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
-        name: cleanInputName,
-        category: 'Umum'
-      }
-    ];
-
-    if (regType === 'GROUP' && validExtraMembers.length > 0) {
-      const extraMembers = validExtraMembers.map((m, idx) => ({
-        id: `MEM-${Date.now()}-${idx + 1}`,
-        registration_id: regId,
-        ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
-        name: m.name.trim(),
-        category: 'Umum'
-      }));
-
-      memberPayloads = [...memberPayloads, ...extraMembers];
-    }
-
-    const { error: memError } = await supabase.from('registration_members').insert(memberPayloads);
-
-    if (memError) {
-      alert(`Gagal menyimpan data pendaftaran: ${memError.message}`);
-      setSubmitting(false);
-      return;
-    }
-
-    const newRegisteredCount = (eventData.registered || 0) + memberPayloads.length;
-    await supabase.from('events').update({ registered: newRegisteredCount }).eq('id', eventId);
-
-    setEventData(prev => ({ ...prev, registered: newRegisteredCount }));
-    setOptionCounts(prev => {
-      const updated = { ...prev };
-      Object.values(customAnswers).forEach(val => {
-        if (val) updated[val] = (updated[val] || 0) + memberPayloads.length;
-      });
-      return updated;
-    });
-
-    if (isEmailEnabled && formData.email) {
-      sendConfirmationEmail({
-        toEmail: formData.email,
-        name: cleanInputName,
-        tickets: memberPayloads,
-        eventName: eventData.name,
-        eventDate: eventData.date,
-        eventVenue: eventData.venue
-      });
-    }
-
-    setSubmitting(false);
-    setSuccessRegistration({
-      regId,
-      event: eventData,
-      mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
-      tickets: memberPayloads
-    });
-  };
-
-  if (loadingEvent) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white space-y-3">
-        <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-slate-400">Memuat Formulir Pendaftaran Event...</p>
-      </div>
-    );
-  }
-
-  if (!eventData) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
-        <AlertTriangle size={48} className="text-amber-500 mb-2" />
-        <h3 className="font-bold text-lg">Acara Tidak Ditemukan</h3>
-        <p className="text-xs text-slate-400 mt-1 max-w-sm">Link pendaftaran mungkin sudah kadaluarsa atau tidak valid.</p>
-        <button onClick={onBackToAdmin} className="mt-4 px-4 py-2 bg-teal-600 text-xs font-bold rounded-lg text-white">Kembali ke Dashboard</button>
-      </div>
-    );
-  }
-
-  const isMainEventFull = eventData.capacity && eventData.capacity > 0 && eventData.registered >= eventData.capacity;
-  const isQrEnabled = eventData.enable_qr ?? true;
-  const isEmailEnabled = eventData.require_email ?? true;
-
-  if (successRegistration) {
-    return (
-      <div className="min-h-screen bg-slate-950 p-4 md:p-8 flex flex-col items-center justify-center">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl text-white space-y-6">
-          <div className="text-center space-y-2">
-            <div className="w-12 h-12 bg-emerald-500/20 text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-2 border border-emerald-500/30">
-              <CheckCircle size={28} />
-            </div>
-            <h2 className="font-bold text-lg text-emerald-400">Pendaftaran Berhasil!</h2>
-            <p className="text-xs text-slate-400">Terima kasih, pendaftaran Anda untuk kegiatan ini telah tercatat:</p>
-            <h3 className="font-bold text-sm text-white bg-slate-800 p-2 rounded-lg border border-slate-700">{successRegistration.event.name}</h3>
-            
-            {isEmailEnabled && formData.email && (
-              <div className="p-2 bg-teal-500/10 border border-teal-500/30 rounded-lg text-[11px] text-teal-300 font-medium">
-                📧 Konfirmasi pendaftaran telah dikirimkan ke <strong>{formData.email}</strong>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            <div className="text-xs text-slate-400 space-y-1 bg-slate-950 p-3 rounded-lg border border-slate-800">
-              <div>👤 <strong>Nama Utama:</strong> {successRegistration.mainContact.name} ({successRegistration.mainContact.whatsapp})</div>
-              <div>📅 <strong>Tanggal:</strong> {successRegistration.event.date}</div>
-              <div>📍 <strong>Lokasi:</strong> {successRegistration.event.venue}</div>
-            </div>
-
-            {isQrEnabled ? (
-              <div className="space-y-3">
-                <h4 className="text-xs font-bold text-teal-400 uppercase tracking-wider text-center">Daftar E-Tiket &amp; Kode QR</h4>
-                {successRegistration.tickets.map((tkt, idx) => (
-                  <div key={tkt.id} className="bg-white text-slate-900 p-4 rounded-xl shadow border border-slate-200 flex flex-col items-center text-center space-y-2.5">
-                    <div className="w-full flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
-                      <span>TIKET #{idx + 1}</span>
-                      <span className="text-teal-700">Umum</span>
-                    </div>
-                    <div className="font-bold text-sm text-slate-900">{tkt.name}</div>
-
-                    <img 
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${tkt.ticket_id}`} 
-                      alt="QR Code Tiket" 
-                      className="w-36 h-36 border p-1 rounded bg-white shadow-sm"
-                    />
-
-                    <div className="font-mono text-xs font-bold text-teal-700 tracking-wider bg-slate-100 px-3 py-1 rounded">
-                      {tkt.ticket_id}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={downloadingTicketId === tkt.id}
-                      onClick={async () => {
-                        setDownloadingTicketId(tkt.id);
-                        try {
-                          await downloadSingleTicketImage({
-                            ticket: tkt,
-                            index: idx,
-                            eventName: successRegistration.event.name,
-                            eventDate: successRegistration.event.date,
-                            eventVenue: successRegistration.event.venue,
-                          });
-                        } catch (err) {
-                          alert('Gagal menyimpan QR Code: ' + (err?.message || 'Silakan screenshot layar ini.'));
-                        } finally {
-                          setDownloadingTicketId(null);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition disabled:opacity-50"
-                    >
-                      <Download size={14} />
-                      {downloadingTicketId === tkt.id ? 'Menyimpan...' : 'Simpan QR Code ini'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700 text-center space-y-1">
-                  <div className="text-emerald-400 text-xs font-bold">✓ Data Pendaftaran Berhasil Disimpan</div>
-                  <p className="text-[11px] text-slate-400">
-                    Acara ini tidak memerlukan E-Tiket QR Code. Berikut daftar peserta yang terdaftar:
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-[11px] font-bold text-teal-400 uppercase tracking-wider">Daftar Peserta ({successRegistration.tickets.length} Orang):</div>
-                  {successRegistration.tickets.map((tkt, idx) => (
-                    <div key={tkt.id} className="bg-slate-950 p-3 rounded-lg border border-slate-800 flex justify-between items-center text-xs">
-                      <div>
-                        <span className="text-slate-400 font-mono mr-2">#{idx + 1}</span>
-                        <strong className="text-white">{tkt.name}</strong>
-                      </div>
-                      <span className="text-[10px] text-teal-400 bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20 font-mono">
-                        {tkt.ticket_id}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="pt-2 text-center space-y-2.5">
-            <button 
-              onClick={() => {
-                setSuccessRegistration(null);
-                setFormData({ name: '', whatsapp: '', email: '', notes: '' });
-                setCustomAnswers({});
-                setMembers([]);
-              }} 
-              className="w-full py-3 bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs rounded-lg shadow-lg shadow-teal-600/30 transition"
-            >
-              ➕ Daftarkan Peserta / Keluarga Lainnya
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-slate-900 p-4 md:p-8 flex flex-col items-center justify-center">
-      <div className="max-w-xl w-full bg-slate-800 border border-slate-700 rounded-2xl p-6 md:p-8 shadow-2xl text-white space-y-6">
-        
-        <div className="border-b border-slate-700 pb-4 space-y-3">
-          <span className="bg-teal-500/20 text-teal-400 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border border-teal-500/30">
-            Form Pendaftaran Jemaat
-          </span>
-          <h2 className="font-bold text-lg md:text-xl text-white mt-1">{eventData.name}</h2>
-
-          {eventData.description && (
-            <div className="text-xs text-slate-300 bg-slate-950/70 p-4 rounded-xl border border-slate-800 leading-relaxed whitespace-pre-line font-normal space-y-2">
-              {eventData.description}
-            </div>
-          )}
-
-          <p className="text-xs text-slate-400 flex items-center gap-2 pt-1">
-            <span>📅 {eventData.date}</span>
-            <span>📍 {eventData.venue}</span>
-          </p>
-        </div>
-
-        {isMainEventFull ? (
-          <div className="bg-rose-500/10 border border-rose-500/50 p-6 rounded-xl text-center space-y-2">
-            <AlertTriangle size={36} className="text-rose-400 mx-auto" />
-            <h3 className="font-bold text-base text-rose-400">Pendaftaran Ditutup (Sold Out)</h3>
-            <p className="text-xs text-slate-300">Kuota pendaftaran untuk acara ini sudah memenuhi batas maksimum ({eventData.capacity} porsi).</p>
-          </div>
-        ) : (
-          <>
-            {eventData.allow_family && (
-              <div className="grid grid-cols-2 p-1 bg-slate-900 rounded-xl border border-slate-700 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRegType('INDIVIDUAL');
-                    setMembers([]);
-                  }}
-                  className={`py-2.5 rounded-lg transition-all ${regType === 'INDIVIDUAL' ? 'bg-teal-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-                >
-                  👤 Pendaftaran Individu (1 Orang)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRegType('GROUP');
-                    if (members.length === 0) setMembers([{ name: '' }]);
-                  }}
-                  className={`py-2.5 rounded-lg transition-all ${regType === 'GROUP' ? 'bg-teal-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-                >
-                  👨‍👩‍👧‍👦 Pendaftaran Keluarga / Rombongan
-                </button>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5 text-xs">
-              
-              <div className="space-y-3">
-                <h4 className="font-bold text-teal-400 text-xs">
-                  {regType === 'INDIVIDUAL' ? 'Informasi Data Peserta' : '1. Informasi Kontak Utama'}
-                </h4>
-                
-                <div>
-                  <label className="block text-slate-300 mb-1 font-semibold">Nama Lengkap *</label>
-                  <input required type="text" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} placeholder="Contoh: Joshua Merian Limas" className="w-full p-3 bg-slate-900 border border-slate-700 rounded-lg text-white focus:border-teal-500" />
-                </div>
-
-                <div className={`grid grid-cols-1 ${isEmailEnabled ? 'sm:grid-cols-2' : ''} gap-3`}>
-                  <div>
-                    <label className="block text-slate-300 mb-1 font-semibold">No. WhatsApp *</label>
-                    <div className="relative flex items-center">
-                      <span className="absolute left-3 font-bold text-teal-400 text-xs select-none">+62</span>
-                      <input
-                        required
-                        type="text"
-                        inputMode="numeric"
-                        value={formData.whatsapp}
-                        onChange={handlePhoneChange}
-                        placeholder="8123456789"
-                        className="w-full pl-12 pr-3 py-3 bg-slate-900 border border-slate-700 rounded-lg text-white font-mono focus:border-teal-500"
-                      />
-                    </div>
-                    {phoneError && <p className="text-rose-400 text-[10px] mt-1 font-medium">{phoneError}</p>}
-                  </div>
-
-                  {isEmailEnabled && (
-                    <div>
-                      <label className="block text-slate-300 mb-1 font-semibold">Email (Untuk Terima Tiket Otomatis) *</label>
-                      <input
-                        required
-                        type="email"
-                        value={formData.email}
-                        onChange={handleEmailChange}
-                        placeholder="nama@email.com"
-                        className="w-full p-3 bg-slate-900 border border-slate-700 rounded-lg text-white focus:border-teal-500"
-                      />
-                      {emailError && <p className="text-rose-400 text-[10px] mt-1 font-medium">{emailError}</p>}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {customFields.length > 0 && (
-                <div className="space-y-4 pt-3 border-t border-slate-700">
-                  <h4 className="font-bold text-teal-400 text-xs uppercase tracking-wide">
-                    Informasi Pilihan Acara
-                  </h4>
-
-                  {customFields.map(field => (
-                    <div key={field.id} className="bg-slate-950/70 p-4 rounded-xl border border-slate-700 space-y-2">
-                      <label className="block text-slate-200 font-semibold text-xs">
-                        {field.label} {field.is_required && <span className="text-rose-400">*</span>}
-                      </label>
-
-                      {field.placeholder && (
-                        <p className="text-[11px] text-slate-400 leading-normal">{field.placeholder}</p>
-                      )}
-
-                      {field.field_type === 'text' && (
-                        <input 
-                          type="text"
-                          required={field.is_required}
-                          value={customAnswers[field.id] || ''}
-                          onChange={e => handleCustomAnswerChange(field.id, e.target.value)}
-                          placeholder="Ketik jawaban Anda..."
-                          className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white focus:border-teal-500"
-                        />
-                      )}
-
-                      {field.field_type === 'date' && (
-                        <div className="relative overflow-hidden rounded-lg border border-slate-700 bg-slate-900 focus-within:border-teal-500">
-                          <input 
-                            type="date"
-                            required={field.is_required}
-                            value={customAnswers[field.id] || ''}
-                            onChange={e => handleCustomAnswerChange(field.id, e.target.value)}
-                            className="w-full p-2.5 bg-transparent text-white focus:outline-none text-xs appearance-none block"
-                          />
-                        </div>
-                      )}
-
-                      {field.field_type === 'textarea' && (
-                        <textarea 
-                          rows={3}
-                          required={field.is_required}
-                          value={customAnswers[field.id] || ''}
-                          onChange={e => handleCustomAnswerChange(field.id, e.target.value)}
-                          placeholder="Ketik penjelasan..."
-                          className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white focus:border-teal-500"
-                        ></textarea>
-                      )}
-
-                      {field.field_type === 'radio' && (
-                        <div className="space-y-2.5 pt-1">
-                          {(field.options || []).map((optItem, oIdx) => {
-                            const labelStr = typeof optItem === 'object' ? optItem.label : optItem;
-                            const maxQ = typeof optItem === 'object' ? parseInt(optItem.quota || 0, 10) : 0;
-                            const countNow = optionCounts[labelStr] || 0;
-                            const isOptFull = maxQ > 0 && countNow >= maxQ;
-
-                            return (
-                              <label 
-                                key={oIdx} 
-                                className={`flex items-center justify-between p-3.5 rounded-xl border transition cursor-pointer ${
-                                  isOptFull 
-                                    ? 'bg-slate-900/40 border-slate-800 opacity-50 cursor-not-allowed' 
-                                    : customAnswers[field.id] === labelStr
-                                      ? 'bg-slate-900 border-teal-500 shadow-sm'
-                                      : 'bg-slate-900 border-slate-700 hover:border-slate-500'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3 pr-2 flex-1">
-                                  <input 
-                                    type="radio"
-                                    disabled={isOptFull}
-                                    required={field.is_required}
-                                    name={`field_${field.id}`}
-                                    value={labelStr}
-                                    checked={customAnswers[field.id] === labelStr}
-                                    onChange={e => handleCustomAnswerChange(field.id, e.target.value)}
-                                    className="w-4 h-4 text-teal-500 focus:ring-teal-500 shrink-0"
-                                  />
-                                  <span className={`text-xs font-semibold leading-relaxed ${isOptFull ? 'text-slate-500 line-through' : 'text-slate-200'}`}>
-                                    {labelStr}
-                                  </span>
-                                </div>
-
-                                {maxQ > 0 && (
-                                  <div className={`w-24 py-1 px-2 rounded-lg text-center font-mono text-[10px] font-bold shrink-0 ${
-                                    isOptFull 
-                                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' 
-                                      : 'bg-slate-800 text-teal-400 border border-slate-700'
-                                  }`}>
-                                    {isOptFull ? 'Penuh' : `Kuota : ${maxQ - countNow}`}
-                                  </div>
-                                )}
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {field.field_type === 'dropdown' && (
-                        <select
-                          required={field.is_required}
-                          value={customAnswers[field.id] || ''}
-                          onChange={e => handleCustomAnswerChange(field.id, e.target.value)}
-                          className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white focus:border-teal-500"
-                        >
-                          <option value="">-- Pilih Salah Satu --</option>
-                          {(field.options || []).map((optItem, oIdx) => {
-                            const labelStr = typeof optItem === 'object' ? optItem.label : optItem;
-                            const maxQ = typeof optItem === 'object' ? parseInt(optItem.quota || 0, 10) : 0;
-                            const countNow = optionCounts[labelStr] || 0;
-                            const isOptFull = maxQ > 0 && countNow >= maxQ;
-
-                            return (
-                              <option key={oIdx} value={labelStr} disabled={isOptFull}>
-                                {labelStr} {maxQ > 0 ? (isOptFull ? '❌ (Penuh)' : `(Kuota : ${maxQ - countNow})`) : ''}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {regType === 'GROUP' && (
-                <div className="space-y-3 pt-3 border-t border-slate-700">
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <h4 className="font-bold text-teal-400 text-xs">2. Anggota Tambahan yang Diikutkan</h4>
-                      <p className="text-[10px] text-slate-400">Pendaftar Utama otomatis terhitung mendapat 1 Tiket.</p>
-                    </div>
-                    <button type="button" onClick={handleAddMember} className="text-teal-400 hover:text-teal-300 font-semibold flex items-center gap-1">
-                      <Plus size={14} /> Tambah Anggota
-                    </button>
-                  </div>
-
-                  {members.length === 0 ? (
-                    <div className="p-3 bg-slate-900/50 rounded-lg border border-dashed border-slate-700 text-slate-400 text-[11px] text-center">
-                      Belum ada anggota tambahan. Klik &quot;+ Tambah Anggota&quot; di atas jika membawa keluarga/teman.
-                    </div>
-                  ) : (
-                    members.map((member, idx) => (
-                      <div key={idx} className="p-3 bg-slate-900 rounded-lg border border-slate-700 flex items-center gap-3">
-                        <div className="w-6 h-6 rounded-full bg-slate-800 flex items-center justify-center font-bold text-teal-400 text-[10px] shrink-0">
-                          +{idx + 1}
-                        </div>
-                        <input required type="text" value={member.name} onChange={e => {
-                          const updated = [...members];
-                          updated[idx].name = e.target.value;
-                          setMembers(updated);
-                        }} placeholder={`Nama Anggota Tambahan ${idx + 1}`} className="flex-1 p-2 bg-slate-800 border border-slate-700 rounded text-white text-xs" />
-
-                        <button type="button" onClick={() => handleRemoveMember(idx)} className="text-rose-400 hover:text-rose-300 p-1">
-                          ✕
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              <div className="pt-2">
-                <button type="submit" disabled={submitting || !!phoneError || (isEmailEnabled && !!emailError)} className="w-full py-3 bg-teal-600 hover:bg-teal-500 font-bold rounded-lg text-white shadow-lg shadow-teal-600/30 transition disabled:opacity-50">
-                  {submitting ? 'Memproses Pendaftaran...' : 'Konfirmasi & Kirim Pendaftaran'}
-                </button>
-              </div>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ==========================================
 // MAIN APP COMPONENT
 // ==========================================
 export default function App() {
@@ -956,6 +295,9 @@ export default function App() {
         enable_qr: e.enable_qr ?? true,
         require_email: e.require_email ?? true,
         banner: e.banner || 'https://images.unsplash.com/photo-1543589077-47d81606c1bf?auto=format&fit=crop&q=80&w=1000',
+        bg_music_url: e.bg_music_url || '',
+        theme_color: e.theme_color || '#0d9488',
+        bg_color: e.bg_color || '#f1f5f9',
         description: e.description
       }));
       setEvents(mappedEvents);
@@ -1059,7 +401,14 @@ export default function App() {
   }
 
   if (publicEventId) {
-    return <PublicRegisterPage eventId={publicEventId} onBackToAdmin={() => { window.location.hash = ''; }} />;
+    return (
+      <PublicRegisterPage
+        eventId={publicEventId}
+        supabase={supabase}
+        sendConfirmationEmail={sendConfirmationEmail}
+        onBackToAdmin={() => { window.location.hash = ''; }}
+      />
+    );
   }
 
   if (checkingAuth) {
@@ -1428,28 +777,77 @@ function MetricCard({ title, value, icon, subtext, bg }) {
 }
 
 // ==========================================
-// MODULE 2: EVENT MANAGEMENT & FORM BUILDER
+// MODULE 2: EVENT MANAGEMENT (BANNER, LAGU BGM & TEMA WARNA)
 // ==========================================
-function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPublicEventId }) {
+function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [showFormBuilderModal, setShowFormBuilderModal] = useState(false);
-  
   const [selectedEventForBuilder, setSelectedEventForBuilder] = useState(null);
-  const [formFields, setFormFields] = useState([]);
-  const [loadingFields, setLoadingFields] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [uploadingAsset, setUploadingAsset] = useState(false);
   const [isUnlimited, setIsUnlimited] = useState(false);
   const [isEditUnlimited, setIsEditUnlimited] = useState(false);
   
   const [newEvent, setNewEvent] = useState({
-    name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
+    name: '',
+    category: 'Ibadah Minggu',
+    date: '',
+    time: '07.30 - 10.00 WIB',
+    venue: 'Main Sanctuary GII Holis',
+    capacity: 200,
+    allow_family: true,
+    enable_qr: true,
+    require_email: true,
+    description: '',
+    banner: '',
+    bg_music_url: '',
+    theme_color: '#0d9488',
+    bg_color: '#f1f5f9',
   });
 
   const [editEventData, setEditEventData] = useState({
-    id: '', name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: ''
+    id: '',
+    name: '',
+    category: 'Ibadah Minggu',
+    date: '',
+    time: '07.30 - 10.00 WIB',
+    venue: 'Main Sanctuary GII Holis',
+    capacity: 200,
+    allow_family: true,
+    enable_qr: true,
+    require_email: true,
+    description: '',
+    banner: '',
+    bg_music_url: '',
+    theme_color: '#0d9488',
+    bg_color: '#f1f5f9',
   });
+
+  const handleUploadEventAsset = async (file, folder, onSuccessUrl) => {
+    if (!file) return;
+    setUploadingAsset(true);
+    try {
+      const ext = file.name.split('.').pop();
+      const filePath = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const { error } = await supabase.storage
+        .from('event-assets')
+        .upload(filePath, file, { upsert: true });
+
+      if (error) throw error;
+
+      const { data: urlData } = supabase.storage
+        .from('event-assets')
+        .getPublicUrl(filePath);
+
+      onSuccessUrl(urlData.publicUrl);
+      showToast('File berhasil diunggah!');
+    } catch (err) {
+      showToast(`Gagal mengunggah file: ${err.message}`, 'error');
+    } finally {
+      setUploadingAsset(false);
+    }
+  };
 
   const handleCreateEvent = async (e) => {
     e.preventDefault();
@@ -1470,11 +868,14 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       allow_family: newEvent.allow_family,
       enable_qr: newEvent.enable_qr,
       require_email: newEvent.require_email,
-      description: newEvent.description || 'Kegiatan Ibadah Resmi GII Holis Bandung.'
+      description: newEvent.description || 'Kegiatan Ibadah Resmi GII Holis Bandung.',
+      banner: newEvent.banner.trim() || null,
+      bg_music_url: newEvent.bg_music_url.trim() || null,
+      theme_color: newEvent.theme_color || '#0d9488',
+      bg_color: newEvent.bg_color || '#f1f5f9',
     };
 
     const { error } = await supabase.from('events').insert([payload]);
-
     setSaving(false);
 
     if (error) {
@@ -1482,7 +883,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     } else {
       showToast('Acara berhasil disimpan!');
       setShowCreateModal(false);
-      setNewEvent({ name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB', venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true, enable_qr: true, require_email: true, description: '' });
+      setNewEvent({
+        name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB',
+        venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true,
+        enable_qr: true, require_email: true, description: '',
+        banner: '', bg_music_url: '', theme_color: '#0d9488', bg_color: '#f1f5f9',
+      });
       setIsUnlimited(false);
       fetchRealEvents();
     }
@@ -1497,10 +903,14 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       time: evt.time || '07.30 - 10.00 WIB',
       venue: evt.venue,
       capacity: evt.capacity || 200,
-      allow_family: evt.allow_family ?? evt.allowFamily,
-      enable_qr: evt.enable_qr ?? evt.enableQr ?? true,
-      require_email: evt.require_email ?? evt.requireEmail ?? true,
-      description: evt.description || ''
+      allow_family: evt.allow_family ?? true,
+      enable_qr: evt.enable_qr ?? true,
+      require_email: evt.require_email ?? true,
+      description: evt.description || '',
+      banner: evt.banner || '',
+      bg_music_url: evt.bg_music_url || '',
+      theme_color: evt.theme_color || '#0d9488',
+      bg_color: evt.bg_color || '#f1f5f9',
     });
     setIsEditUnlimited(evt.capacity === null || evt.capacity === 0);
     setShowEditModal(true);
@@ -1520,11 +930,14 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       allow_family: editEventData.allow_family,
       enable_qr: editEventData.enable_qr,
       require_email: editEventData.require_email,
-      description: editEventData.description
+      description: editEventData.description,
+      banner: editEventData.banner.trim() || null,
+      bg_music_url: editEventData.bg_music_url.trim() || null,
+      theme_color: editEventData.theme_color || '#0d9488',
+      bg_color: editEventData.bg_color || '#f1f5f9',
     };
 
     const { error } = await supabase.from('events').update(payload).eq('id', editEventData.id);
-
     setSaving(false);
 
     if (error) {
@@ -1542,7 +955,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     }
 
     setSaving(true);
-
     const { error: deleteError } = await supabase
       .from('registrations')
       .delete()
@@ -1587,125 +999,146 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
     }
   };
 
-  const handleOpenFormBuilder = async (evt) => {
-    setSelectedEventForBuilder(evt);
-    setLoadingFields(true);
-    setShowFormBuilderModal(true);
+  // Helper UI untuk Banner, Lagu & Warna Tema di Modal Create & Edit
+  const renderDesignFields = (stateObj, setStateFn) => (
+    <div className="space-y-3 bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200/80">
+      <div className="text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
+        <Palette size={13} /> Tampilan Form, Banner &amp; Lagu Background:
+      </div>
 
-    const { data, error } = await supabase
-      .from('event_form_fields')
-      .select('*')
-      .eq('event_id', evt.id)
-      .order('order_index', { ascending: true });
+      {/* Upload / Link Banner */}
+      <div className="space-y-1.5">
+        <label className="block font-semibold text-slate-700 flex items-center gap-1">
+          <ImageIcon size={13} className="text-indigo-600" /> Gambar Banner Header (Opsional)
+        </label>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={stateObj.banner}
+            onChange={(e) => setStateFn({ ...stateObj, banner: e.target.value })}
+            placeholder="Tempel link gambar atau upload di samping..."
+            className="flex-1 p-2 bg-white border border-slate-300 rounded-lg text-xs"
+          />
+          <label className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg cursor-pointer text-center shrink-0 transition">
+            {uploadingAsset ? 'Mengunggah...' : '📁 Upload Banner'}
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              disabled={uploadingAsset}
+              onChange={(e) =>
+                handleUploadEventAsset(e.target.files?.[0], 'banners', (url) =>
+                  setStateFn((prev) => ({ ...prev, banner: url }))
+                )
+              }
+            />
+          </label>
+        </div>
+        {stateObj.banner && (
+          <img
+            src={stateObj.banner}
+            alt="Preview Banner"
+            className="w-full h-24 object-cover rounded-lg border border-slate-300 mt-1"
+          />
+        )}
+      </div>
 
-    if (error) {
-      console.error("Gagal ambil form fields:", error);
-      setFormFields([]);
-    } else {
-      const normalizedData = (data || []).map(field => {
-        let parsedOpts = field.options || [];
-        if (typeof parsedOpts === 'string') {
-          try { parsedOpts = JSON.parse(parsedOpts); } catch (e) { parsedOpts = []; }
-        }
-        
-        const formattedOpts = parsedOpts.map(opt => {
-          if (typeof opt === 'object' && opt !== null) {
-            return { label: opt.label || '', quota: opt.quota || '' };
-          }
-          return { label: String(opt), quota: '' };
-        });
+      {/* Upload / Link Lagu Background */}
+      <div className="space-y-1.5">
+        <label className="block font-semibold text-slate-700 flex items-center gap-1">
+          <Music size={13} className="text-indigo-600" /> Lagu Background Looping (MP3 - Opsional)
+        </label>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={stateObj.bg_music_url}
+            onChange={(e) => setStateFn({ ...stateObj, bg_music_url: e.target.value })}
+            placeholder="Tempel link MP3 atau upload lagu..."
+            className="flex-1 p-2 bg-white border border-slate-300 rounded-lg text-xs"
+          />
+          <label className="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg cursor-pointer text-center shrink-0 transition">
+            {uploadingAsset ? 'Mengunggah...' : '🎵 Upload MP3'}
+            <input
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              disabled={uploadingAsset}
+              onChange={(e) =>
+                handleUploadEventAsset(e.target.files?.[0], 'music', (url) =>
+                  setStateFn((prev) => ({ ...prev, bg_music_url: url }))
+                )
+              }
+            />
+          </label>
+        </div>
+        {stateObj.bg_music_url && (
+          <div className="flex items-center justify-between text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded border border-emerald-200">
+            <span>🎶 Lagu terpasang</span>
+            <button
+              type="button"
+              onClick={() => setStateFn({ ...stateObj, bg_music_url: '' })}
+              className="text-rose-600 font-bold underline"
+            >
+              Hapus Lagu
+            </button>
+          </div>
+        )}
+      </div>
 
-        return { ...field, options: formattedOpts };
-      });
+      {/* Pilihan Warna Utama & Warna Background */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Warna Utama (Header &amp; Tombol)</label>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {THEME_COLORS.map((c) => (
+              <button
+                key={c.hex}
+                type="button"
+                onClick={() => setStateFn({ ...stateObj, theme_color: c.hex })}
+                style={{ backgroundColor: c.hex }}
+                title={c.label}
+                className={`w-6 h-6 rounded-full border-2 transition ${
+                  stateObj.theme_color === c.hex ? 'border-slate-900 scale-110 shadow' : 'border-white'
+                }`}
+              />
+            ))}
+            <input
+              type="color"
+              value={stateObj.theme_color || '#0d9488'}
+              onChange={(e) => setStateFn({ ...stateObj, theme_color: e.target.value })}
+              className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent"
+              title="Pilih Warna Bebas"
+            />
+          </div>
+        </div>
 
-      setFormFields(normalizedData);
-    }
-    setLoadingFields(false);
-  };
-
-  const handleAddField = () => {
-    const newField = {
-      id: `temp_${Date.now()}`,
-      event_id: selectedEventForBuilder.id,
-      label: 'Pertanyaan Tanpa Judul',
-      field_type: 'text',
-      options: [{ label: 'Opsi 1', quota: '' }, { label: 'Opsi 2', quota: '' }],
-      placeholder: '',
-      is_required: false,
-      order_index: formFields.length + 1,
-      isNew: true
-    };
-    setFormFields([...formFields, newField]);
-  };
-
-  const handleUpdateFieldLocal = (index, key, val) => {
-    const updated = [...formFields];
-    updated[index][key] = val;
-    setFormFields(updated);
-  };
-
-  const handleAddOptionLocal = (fieldIndex) => {
-    const updated = [...formFields];
-    const currentOpts = updated[fieldIndex].options || [];
-    updated[fieldIndex].options = [...currentOpts, { label: `Opsi ${currentOpts.length + 1}`, quota: '' }];
-    setFormFields(updated);
-  };
-
-  const handleRemoveOptionLocal = (fieldIndex, optIndex) => {
-    const updated = [...formFields];
-    updated[fieldIndex].options = updated[fieldIndex].options.filter((_, i) => i !== optIndex);
-    setFormFields(updated);
-  };
-
-  const handleUpdateOptionLabelLocal = (fieldIndex, optIndex, val) => {
-    const updated = [...formFields];
-    updated[fieldIndex].options[optIndex].label = val;
-    setFormFields(updated);
-  };
-
-  const handleUpdateOptionQuotaLocal = (fieldIndex, optIndex, val) => {
-    const updated = [...formFields];
-    updated[fieldIndex].options[optIndex].quota = val;
-    setFormFields(updated);
-  };
-
-  const handleRemoveFieldLocal = async (field, index) => {
-    if (!field.isNew) {
-      const { error } = await supabase.from('event_form_fields').delete().eq('id', field.id);
-      if (error) {
-        showToast(`Gagal menghapus pertanyaan: ${error.message}`, 'error');
-        return;
-      }
-    }
-    setFormFields(formFields.filter((_, i) => i !== index));
-  };
-
-  const handleSaveFormFields = async () => {
-    setSaving(true);
-
-    for (let i = 0; i < formFields.length; i++) {
-      const f = formFields[i];
-      const payload = {
-        event_id: selectedEventForBuilder.id,
-        label: f.label || 'Pertanyaan Tanpa Judul',
-        field_type: f.field_type,
-        options: f.options || [],
-        placeholder: f.placeholder || '',
-        is_required: f.is_required || false,
-        order_index: i + 1
-      };
-
-      if (f.isNew || String(f.id).startsWith('temp_')) {
-        await supabase.from('event_form_fields').insert([payload]);
-      } else {
-        await supabase.from('event_form_fields').update(payload).eq('id', f.id);
-      }
-    }
-
-    setSaving(false);
-    showToast(`Formulir dinamis untuk "${selectedEventForBuilder.name}" berhasil disimpan!`);
-    setShowFormBuilderModal(false);
-  };
+        <div>
+          <label className="block font-semibold text-slate-700 mb-1">Warna Latar Halaman</label>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {PAGE_BG_COLORS.map((c) => (
+              <button
+                key={c.hex}
+                type="button"
+                onClick={() => setStateFn({ ...stateObj, bg_color: c.hex })}
+                style={{ backgroundColor: c.hex }}
+                title={c.label}
+                className={`w-6 h-6 rounded-full border-2 transition ${
+                  stateObj.bg_color === c.hex ? 'border-slate-900 scale-110 shadow' : 'border-slate-300'
+                }`}
+              />
+            ))}
+            <input
+              type="color"
+              value={stateObj.bg_color || '#f1f5f9'}
+              onChange={(e) => setStateFn({ ...stateObj, bg_color: e.target.value })}
+              className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent"
+              title="Pilih Warna Latar Bebas"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -1740,19 +1173,24 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
           {events.map(evt => {
             const isUnlim = evt.capacity === null || evt.capacity === 0;
             const registerUrl = `${window.location.origin}/#/register/${evt.id}`;
-            const isQrOn = evt.enable_qr ?? evt.enableQr ?? true;
-            const isEmailOn = evt.require_email ?? evt.requireEmail ?? true;
-            const isFamilyOn = evt.allow_family ?? evt.allowFamily ?? true;
+            const isQrOn = evt.enable_qr ?? true;
+            const isEmailOn = evt.require_email ?? true;
+            const isFamilyOn = evt.allow_family ?? true;
 
             return (
               <div key={evt.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between">
                 <div>
                   <div className="h-32 bg-slate-800 relative">
-                    <img src={evt.banner} alt={evt.name} className="w-full h-full object-cover opacity-60" />
-                    <div className="absolute top-3 left-3">
+                    <img src={evt.banner} alt={evt.name} className="w-full h-full object-cover opacity-75" />
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
                       <span className="bg-slate-900/80 text-white px-2.5 py-1 rounded text-[11px] font-bold backdrop-blur-sm">
                         {evt.category}
                       </span>
+                      {evt.bg_music_url && (
+                        <span className="bg-indigo-600/90 text-white px-2 py-1 rounded text-[10px] font-bold">
+                          🎵 BGM
+                        </span>
+                      )}
                     </div>
                     <div className="absolute top-3 right-3 flex items-center gap-2">
                       <span className="bg-emerald-500 text-white px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
@@ -1813,7 +1251,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                     
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <button 
-                        onClick={() => handleOpenFormBuilder(evt)} 
+                        onClick={() => setSelectedEventForBuilder(evt)} 
                         className="p-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border border-indigo-200"
                         title="Desain Pertanyaan Form & Batas Kuota Sesi"
                       >
@@ -1857,202 +1295,25 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
         </div>
       )}
 
-      {/* MODAL FORM BUILDER */}
-      {showFormBuilderModal && selectedEventForBuilder && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-slate-100 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden border border-slate-300 my-8 flex flex-col max-h-[90vh]">
-            
-            <div className="px-6 py-4 bg-indigo-900 text-white flex justify-between items-center shrink-0">
-              <div>
-                <span className="text-[10px] bg-indigo-700 text-indigo-100 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
-                  Editor Formulir &amp; Pembagian Kuota Sesi
-                </span>
-                <h3 className="font-bold text-sm text-white mt-1">Form Builder: {selectedEventForBuilder.name}</h3>
-              </div>
-              <button onClick={() => setShowFormBuilderModal(false)} className="text-slate-300 hover:text-white p-1">✕</button>
-            </div>
-
-            <div className="p-6 space-y-4 overflow-y-auto flex-1">
-              {loadingFields ? (
-                <div className="text-center py-8 text-xs text-slate-500">
-                  <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                  Memuat struktur pertanyaan...
-                </div>
-              ) : (
-                <>
-                  <div className="bg-white p-4 rounded-xl border border-indigo-200 shadow-sm text-xs space-y-2">
-                    <div className="font-bold text-indigo-900 flex items-center gap-1.5">
-                      <span>📌 Panduan Pembuatan Form:</span>
-                    </div>
-                    
-                    <div className="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-[11px] text-teal-800 space-y-1">
-                      <div className="font-bold text-teal-900">⚡ Inputan Otomatis (Sudah Ada di Sistem):</div>
-                      <p>
-                        Field <strong>Nama Lengkap</strong>, <strong>No. WhatsApp</strong>, dan <strong>Email</strong> (jika aktif) <span className="font-semibold text-teal-900">sudah otomatis ter-generate oleh sistem</span> di bagian atas form pendaftaran jemaat. Anda <u>TIDAK PERLU</u> membuat pertanyaan Nama / No. WA lagi di sini.
-                      </p>
-                    </div>
-
-                    <div className="text-slate-600 leading-relaxed text-[11px] space-y-1 pt-1">
-                      <div className="font-bold text-slate-800">💡 Pengaturan Batas Kuota:</div>
-                      <div>• <strong>Mode A (Kuota Tunggal):</strong> Kosongkan kolom kuota opsi. Pendaftaran dibatasi Kuota Utama acara.</div>
-                      <div>• <strong>Mode B (Multi-Sesi / Sub-Kuota):</strong> Isi angka kuota pada kolom <em>Quota</em> di samping opsi (contoh: Kebaktian 1 = 600, Kebaktian 2 = 700).</div>
-                    </div>
-                  </div>
-
-                  {formFields.length === 0 ? (
-                    <div className="p-8 bg-white rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500 space-y-2">
-                      <p className="font-semibold text-slate-700">Belum ada pertanyaan kustom tambahan.</p>
-                      <p>Klik &quot;+ Tambah Pertanyaan Baru&quot; di bawah untuk membuat pilihan seperti Sesi Ibadah, Ukuran Kaos, Tanggal Lahir, dll.</p>
-                    </div>
-                  ) : (
-                    formFields.map((field, idx) => (
-                      <div key={field.id} className="bg-white p-5 rounded-xl border border-indigo-200 shadow-sm space-y-4 relative border-l-4 border-l-indigo-600">
-                        <div className="flex flex-col sm:flex-row gap-3 items-start justify-between">
-                          <input 
-                            type="text" 
-                            value={field.label}
-                            onChange={e => handleUpdateFieldLocal(idx, 'label', e.target.value)}
-                            placeholder="Ketik Pertanyaan (Contoh: Mendaftar Ibadah Peresmian / Sesi Kebaktian)"
-                            className="w-full sm:flex-1 p-2.5 border border-slate-300 rounded-lg text-xs font-bold text-slate-900 focus:ring-1 focus:ring-indigo-500"
-                          />
-
-                          <select 
-                            value={field.field_type}
-                            onChange={e => handleUpdateFieldLocal(idx, 'field_type', e.target.value)}
-                            className="w-full sm:w-48 p-2.5 border border-slate-300 rounded-lg text-xs font-semibold bg-slate-50"
-                          >
-                            <option value="text">Teks Singkat</option>
-                            <option value="textarea">Paragraf / Penjelasan</option>
-                            <option value="radio">Pilihan Ganda (Radio)</option>
-                            <option value="dropdown">Dropdown Pilihan</option>
-                            <option value="date">Tanggal</option>
-                          </select>
-                        </div>
-
-                        <div>
-                          <input 
-                            type="text" 
-                            value={field.placeholder || ''}
-                            onChange={e => handleUpdateFieldLocal(idx, 'placeholder', e.target.value)}
-                            placeholder="Teks keterangan/panduan di bawah pertanyaan (Opsional)"
-                            className="w-full p-2 border border-slate-200 rounded text-[11px] text-slate-600"
-                          />
-                        </div>
-
-                        {['radio', 'dropdown'].includes(field.field_type) && (
-                          <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                            <label className="block text-[11px] font-bold text-slate-600 uppercase">
-                              Daftar Pilihan Opsi &amp; Batas Kuota Per Opsi (Mode B):
-                            </label>
-                            
-                            {(field.options || []).map((opt, oIdx) => (
-                              <div key={oIdx} className="flex items-center gap-2">
-                                <span className="text-slate-400 text-xs">⚪</span>
-                                <input 
-                                  type="text" 
-                                  value={opt.label}
-                                  onChange={e => handleUpdateOptionLabelLocal(idx, oIdx, e.target.value)}
-                                  placeholder={`Nama Opsi (Contoh: Kebaktian ${oIdx + 1})`}
-                                  className="flex-1 p-2 border border-slate-300 rounded bg-white text-xs font-medium"
-                                />
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <span className="text-[10px] font-bold text-slate-500">Quota:</span>
-                                  <input 
-                                    type="number" 
-                                    value={opt.quota || ''}
-                                    onChange={e => handleUpdateOptionQuotaLocal(idx, oIdx, e.target.value)}
-                                    placeholder="∞ Unlimited"
-                                    className="w-24 p-2 border border-slate-300 rounded bg-white text-xs font-mono font-bold text-indigo-700"
-                                  />
-                                </div>
-
-                                {(field.options || []).length > 1 && (
-                                  <button 
-                                    type="button" 
-                                    onClick={() => handleRemoveOptionLocal(idx, oIdx)}
-                                    className="text-rose-500 hover:text-rose-700 p-1 text-xs"
-                                  >
-                                    ✕
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-
-                            <button 
-                              type="button" 
-                              onClick={() => handleAddOptionLocal(idx)}
-                              className="text-indigo-600 hover:text-indigo-800 text-xs font-bold pt-1 flex items-center gap-1"
-                            >
-                              + Tambah Opsi Jawaban
-                            </button>
-                          </div>
-                        )}
-
-                        <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-xs">
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input 
-                              type="checkbox" 
-                              checked={field.is_required || false}
-                              onChange={e => handleUpdateFieldLocal(idx, 'is_required', e.target.checked)}
-                              className="w-4 h-4 text-indigo-600 rounded"
-                            />
-                            <span className="font-semibold text-slate-700">Wajib Diisi (Required)</span>
-                          </label>
-
-                          <button 
-                            type="button" 
-                            onClick={() => handleRemoveFieldLocal(field, idx)}
-                            className="text-rose-600 hover:bg-rose-50 p-2 rounded-lg text-xs font-bold flex items-center gap-1"
-                          >
-                            <Trash2 size={14} /> Hapus Pertanyaan
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-
-                  <button 
-                    type="button" 
-                    onClick={handleAddField}
-                    className="w-full py-3 border-2 border-dashed border-indigo-300 hover:border-indigo-500 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-700 font-bold rounded-xl text-xs flex items-center justify-center gap-2 transition"
-                  >
-                    <Plus size={16} /> Tambah Pertanyaan Baru
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div className="px-6 py-4 bg-white border-t border-slate-200 flex justify-end gap-2 shrink-0">
-              <button 
-                type="button" 
-                onClick={() => setShowFormBuilderModal(false)}
-                className="px-4 py-2 border rounded-lg text-xs text-slate-600 font-semibold"
-              >
-                Batal
-              </button>
-              <button 
-                type="button" 
-                disabled={saving}
-                onClick={handleSaveFormFields}
-                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-lg shadow-md transition disabled:opacity-50"
-              >
-                {saving ? 'Menyimpan Form...' : 'Simpan Perubahan Formulir'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* MODAL FORM BUILDER BARU (GOOGLE FORM STYLE) */}
+      {selectedEventForBuilder && (
+        <DynamicFormBuilderModal
+          event={selectedEventForBuilder}
+          supabase={supabase}
+          showToast={showToast}
+          onClose={() => setSelectedEventForBuilder(null)}
+        />
       )}
 
       {/* MODAL BUAT ACARA BARU */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden border border-slate-200 my-8"> 
-            <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden border border-slate-200 my-8 max-h-[92vh] flex flex-col"> 
+            <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center shrink-0">
               <h3 className="font-bold text-sm">Tambah Acara Baru</h3>
               <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
-            <form onSubmit={handleCreateEvent} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleCreateEvent} className="p-6 space-y-4 text-xs overflow-y-auto">
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Nama Acara *</label>
                 <input required type="text" value={newEvent.name} onChange={e => setNewEvent({...newEvent, name: e.target.value})} placeholder="Contoh: Peresmian Gedung Baru GII Hok Im Tong Holis" className="w-full p-2.5 border rounded-lg border-slate-300 focus:ring-1 focus:ring-teal-500" />
@@ -2117,6 +1378,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 <textarea rows={3} value={newEvent.description} onChange={e => setNewEvent({...newEvent, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
 
+              {renderDesignFields(newEvent, setNewEvent)}
+
               <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <label className="block text-[11px] font-bold text-slate-600 uppercase">Pengaturan Fitur Acara:</label>
 
@@ -2138,7 +1401,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
 
               <div className="flex justify-end gap-2 pt-4 border-t">
                 <button type="button" onClick={() => setShowCreateModal(false)} className="px-4 py-2 border rounded-lg text-slate-600">Batal</button>
-                <button type="submit" disabled={saving} className="px-4 py-2 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50">
+                <button type="submit" disabled={saving || uploadingAsset} className="px-4 py-2 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50">
                   {saving ? 'Menyimpan...' : 'Simpan Acara'}
                 </button>
               </div>
@@ -2150,12 +1413,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
       {/* MODAL EDIT ACARA */}
       {showEditModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg overflow-hidden border border-slate-200 my-8">
-            <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden border border-slate-200 my-8 max-h-[92vh] flex flex-col">
+            <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center shrink-0">
               <h3 className="font-bold text-sm">Edit Acara: {editEventData.name}</h3>
               <button onClick={() => setShowEditModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
-            <form onSubmit={handleUpdateEvent} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleUpdateEvent} className="p-6 space-y-4 text-xs overflow-y-auto">
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Nama Acara *</label>
                 <input required type="text" value={editEventData.name} onChange={e => setEditEventData({...editEventData, name: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300 focus:ring-1 focus:ring-teal-500" />
@@ -2220,6 +1483,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
                 <textarea rows={3} value={editEventData.description} onChange={e => setEditEventData({...editEventData, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
 
+              {renderDesignFields(editEventData, setEditEventData)}
+
               <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
                 <label className="block text-[11px] font-bold text-slate-600 uppercase">Pengaturan Fitur Acara:</label>
 
@@ -2241,7 +1506,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast, setPu
 
               <div className="flex justify-end gap-2 pt-4 border-t">
                 <button type="button" onClick={() => setShowEditModal(false)} className="px-4 py-2 border rounded-lg text-slate-600">Batal</button>
-                <button type="submit" disabled={saving} className="px-4 py-2 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50">
+                <button type="submit" disabled={saving || uploadingAsset} className="px-4 py-2 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50">
                   {saving ? 'Memperbarui...' : 'Perbarui Acara'}
                 </button>
               </div>
@@ -2382,7 +1647,7 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
         scannerRef.current.resume();
       }
     } catch (e) {
-      // Abaikan jika state tidak perlu resume
+      // Abaikan
     }
   };
 
@@ -2399,7 +1664,7 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
           scannerRef.current.pause(true);
         }
       } catch (e) {
-        // Abaikan jika pause gagal
+        // Abaikan
       }
     }
 
@@ -2874,7 +2139,14 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
                         <div className="text-[10px] font-bold text-indigo-700 uppercase">Jawaban Form Kustom:</div>
                         {reg.registration_answers.map(ans => (
                           <div key={ans.id} className="text-slate-700">
-                            <strong>{ans.event_form_fields?.label || 'Pertanyaan'}:</strong> <span className="text-teal-800 font-semibold">{ans.answer_value}</span>
+                            <strong>{ans.event_form_fields?.label || 'Pertanyaan'}:</strong>{' '}
+                            {ans.answer_value.startsWith('http') ? (
+                              <a href={ans.answer_value} target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline font-semibold">
+                                Lihat File Terlampir
+                              </a>
+                            ) : (
+                              <span className="text-teal-800 font-semibold">{ans.answer_value}</span>
+                            )}
                           </div>
                         ))}
                       </div>
