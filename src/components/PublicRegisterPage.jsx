@@ -823,7 +823,7 @@ export default function PublicRegisterPage({
                 {isEmailEnabled && (
                   <div>
                     <label className="block text-slate-800 mb-1.5 font-bold">
-                      Email (Untuk Terima Tiket Otomatis) <span className="text-rose-500">*</span>
+                      {isQrEnabled ? 'Email (Untuk Terima Tiket Otomatis)' : 'Email'} <span className="text-rose-500">*</span>
                     </label>
                     <input
                       required
