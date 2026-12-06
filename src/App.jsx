@@ -148,14 +148,14 @@ function TimeRangePicker({ value, onChange }) {
 // ==========================================
 // HELPER: KIRIM EMAIL VIA VERCEL SERVERLESS FUNCTION
 // ==========================================
-const sendConfirmationEmail = async ({ toEmail, name, tickets, eventName, eventDate, eventVenue }) => {
+const sendConfirmationEmail = async ({ toEmail, name, tickets, eventName, eventDate, eventVenue, enableQr }) => {
   if (!toEmail) return;
 
   try {
     const res = await fetch('/api/send-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ toEmail, name, tickets, eventName, eventDate, eventVenue })
+      body: JSON.stringify({ toEmail, name, tickets, eventName, eventDate, eventVenue, enableQr })
     });
     const data = await res.json();
     console.log('Response Email API:', data);
