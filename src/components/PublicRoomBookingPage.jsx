@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Calendar, AlertTriangle, Plus, Search, ChevronLeft, ChevronRight,
-  MapPin, CheckCircle, RefreshCw, X, Repeat
+  MapPin, CheckCircle, RefreshCw, X, Repeat, Sun, Moon
 } from 'lucide-react';
 
 const DAYS_OF_WEEK = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -31,6 +31,18 @@ export default function PublicRoomBookingPage({ supabase }) {
     approver_name: 'Pak Randy',
   });
   const [loading, setLoading] = useState(true);
+
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('gii_theme') === 'dark');
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('gii_theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('gii_theme', 'light');
+    }
+  }, [darkMode]);
 
   const [activeView, setActiveView] = useState('EXPLORE'); // EXPLORE | RECURRING | STATUS
   const [searchRoom, setSearchRoom] = useState('');
@@ -318,6 +330,14 @@ export default function PublicRoomBookingPage({ supabase }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              className="p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs"
+              title={darkMode ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            >
+              {darkMode ? <Sun size={15} className="text-amber-400" /> : <Moon size={15} className="text-teal-400" />}
+            </button>
             <button
               type="button"
               onClick={fetchAllData}
