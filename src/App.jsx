@@ -6,7 +6,7 @@ import {
   FileText, Sparkles, Camera, ArrowRight, Lock, Check,
   DoorOpen, AlertTriangle, LogOut, Menu, X, RefreshCw, Ticket, ChevronRight,
   Edit, Trash2, RotateCcw, Sliders, ToggleLeft, ToggleRight, ListPlus,
-  Image as ImageIcon, Music, Palette
+  Image as ImageIcon, Music, Palette, Sun, Moon
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import PublicTicketPage, {
@@ -273,6 +273,18 @@ export default function App() {
   const [currentRole, setCurrentRole] = useState('CHECKIN_STAFF');
   const [toastMessage, setToastMessage] = useState(null);
 
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('gii_theme') === 'dark');
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('gii_theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('gii_theme', 'light');
+    }
+  }, [darkMode]);
+
   const fetchRealEvents = async () => {
     setLoadingEvents(true);
     const { data, error } = await supabase
@@ -528,6 +540,20 @@ export default function App() {
               <span className="text-[10px] text-slate-400 font-normal">Terverifikasi</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setDarkMode((prev) => !prev)}
+            className="w-full flex items-center justify-between py-2 px-3 bg-slate-800/80 hover:bg-slate-800 text-slate-200 rounded-lg text-xs font-semibold transition border border-slate-700"
+          >
+            <span className="flex items-center gap-2">
+              {darkMode ? <Sun size={14} className="text-amber-400" /> : <Moon size={14} className="text-teal-400" />}
+              {darkMode ? 'Mode Terang (Light)' : 'Mode Gelap (Dark)'}
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-slate-400">
+              {darkMode ? 'ON' : 'OFF'}
+            </span>
+          </button>
 
           <button
             onClick={handleLogout}
