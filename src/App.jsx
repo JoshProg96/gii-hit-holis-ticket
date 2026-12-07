@@ -4,7 +4,7 @@ import {
   Gift, Heart, Send, BarChart3, Shield, Settings, Plus, Search, 
   Download, Upload, CheckCircle, Copy, UserPlus, 
   FileText, Sparkles, Camera, ArrowRight, Lock, Check,
-  Share2, AlertTriangle, LogOut, Menu, X, RefreshCw, Ticket, ChevronRight,
+  DoorOpen, AlertTriangle, LogOut, Menu, X, RefreshCw, Ticket, ChevronRight,
   Edit, Trash2, RotateCcw, Sliders, ToggleLeft, ToggleRight, ListPlus,
   Image as ImageIcon, Music, Palette
 } from 'lucide-react';
@@ -13,6 +13,8 @@ import PublicTicketPage, {
   buildAdminToUserWaLink,
 } from './components/PublicTicketPage';
 import PublicRegisterPage from './components/PublicRegisterPage';
+import PublicRoomBookingPage from './components/PublicRoomBookingPage';
+import RoomBookingModule from './components/RoomBookingModule';
 import DynamicFormBuilderModal from './components/DynamicFormBuilderModal';
 import ContactsBirthdayModule from './components/ContactsBirthdayModule';
 
@@ -196,8 +198,8 @@ function Login({ onLoginSuccess }) {
           <div className="w-16 h-16 bg-teal-600 rounded-2xl flex items-center justify-center mx-auto mb-4 font-bold text-2xl text-white shadow-lg shadow-teal-600/30">
             GII
           </div>
-          <h2 className="text-xl md:text-2xl font-bold text-white">Sistem Tiket GII Holis</h2>
-          <p className="text-slate-400 text-xs md:text-sm mt-1">Portal Super Admin &amp; Pengelola</p>
+          <h2 className="text-xl md:text-2xl font-bold text-white">GII Holis Connect</h2>
+          <p className="text-slate-400 text-xs md:text-sm mt-1">Portal Operasional, Acara &amp; Fasilitas Gereja</p>
         </div>
 
         {errorMsg && (
@@ -261,10 +263,11 @@ export default function App() {
 
   const [publicEventId, setPublicEventId] = useState(null);
   const [publicTicketRegId, setPublicTicketRegId] = useState(null);
+  const [isPublicRoomPage, setIsPublicRoomPage] = useState(false);
   
   const [branding] = useState({
     orgName: 'Gereja Injili Indonesia Holis (GII Holis)',
-    appName: 'Sistem Tiket GII Holis',
+    appName: 'GII Holis Connect',
   });
 
   const [currentRole, setCurrentRole] = useState('CHECKIN_STAFF');
@@ -327,13 +330,20 @@ export default function App() {
         const id = hash.replace('#/register/', '');
         setPublicEventId(id);
         setPublicTicketRegId(null);
+        setIsPublicRoomPage(false);
       } else if (hash.startsWith('#/ticket/')) {
         const regId = decodeURIComponent(hash.replace('#/ticket/', '').split('?')[0]);
         setPublicTicketRegId(regId);
         setPublicEventId(null);
+        setIsPublicRoomPage(false);
+      } else if (hash === '#/rooms' || hash.startsWith('#/rooms?')) {
+        setIsPublicRoomPage(true);
+        setPublicEventId(null);
+        setPublicTicketRegId(null);
       } else {
         setPublicEventId(null);
         setPublicTicketRegId(null);
+        setIsPublicRoomPage(false);
       }
     };
 
@@ -396,6 +406,10 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  if (isPublicRoomPage) {
+    return <PublicRoomBookingPage supabase={supabase} />;
+  }
+
   if (publicTicketRegId) {
     return <PublicTicketPage regId={publicTicketRegId} supabase={supabase} />;
   }
@@ -415,7 +429,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center text-white space-y-3">
         <div className="w-8 h-8 border-4 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-slate-400 font-medium">Memuat Otentikasi GII Holis...</p>
+        <p className="text-xs text-slate-400 font-medium">Memuat Otentikasi GII Holis Connect...</p>
       </div>
     );
   }
@@ -480,9 +494,9 @@ export default function App() {
 
           {['SUPER_ADMIN', 'ADMIN'].includes(currentRole) && (
             <>
-              <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Jemaat &amp; CRM</div>
+              <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Jemaat &amp; Fasilitas</div>
               <SidebarItem id="contacts" icon={<Users size={18} />} label="Kontak & CRM Jemaat" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
-              <SidebarItem id="invitations" icon={<Share2 size={18} />} label="Undangan Digital" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
+              <SidebarItem id="rooms" icon={<DoorOpen size={18} />} label="Peminjaman Ruangan" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="giftcards" icon={<Gift size={18} />} label="Digital Gift Cards" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="engagement" icon={<Heart size={18} />} label="Engagement Center" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
             </>
@@ -540,7 +554,7 @@ export default function App() {
               {activeTab === 'registrations' && 'Data Pendaftaran Jemaat'}
               {activeTab === 'checkin' && 'Scanner Tiket QR'}
               {activeTab === 'contacts' && 'Kontak & CRM Jemaat'}
-              {activeTab === 'invitations' && 'Undangan Digital'}
+              {activeTab === 'rooms' && 'Peminjaman Ruangan'}
               {activeTab === 'giftcards' && 'Digital Gift Cards'}
               {activeTab === 'engagement' && 'Engagement Center'}
               {activeTab === 'email' && 'Kampanye Email'}
@@ -592,7 +606,9 @@ export default function App() {
               onCountChange={(list) => setContacts(list)}
             />
           )}
-          {activeTab === 'invitations' && <DigitalInvitationsModule />}
+          {activeTab === 'rooms' && (
+            <RoomBookingModule supabase={supabase} showToast={showToast} />
+          )}
           {activeTab === 'giftcards' && <GiftCardsModule />}
           {activeTab === 'engagement' && <EngagementModule />}
           {activeTab === 'email' && <EmailModule />}
@@ -739,16 +755,29 @@ function DashboardModule({ events, contacts, registrations, setActiveTab, curren
               )}
 
               {currentRole !== 'CHECKIN_STAFF' && (
-                <button onClick={() => setActiveTab('events')} className="w-full text-left p-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 flex items-center justify-between transition">
-                  <div className="flex items-center gap-3">
-                    <Plus size={20} className="text-slate-600 shrink-0" />
-                    <div>
-                      <div className="font-bold text-xs">Buat Acara Baru</div>
-                      <div className="text-[11px] text-slate-500">Tambah kegiatan ibadah atau seminar</div>
+                <>
+                  <button onClick={() => setActiveTab('events')} className="w-full text-left p-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 flex items-center justify-between transition">
+                    <div className="flex items-center gap-3">
+                      <Plus size={20} className="text-slate-600 shrink-0" />
+                      <div>
+                        <div className="font-bold text-xs">Buat Acara Baru</div>
+                        <div className="text-[11px] text-slate-500">Tambah kegiatan ibadah atau seminar</div>
+                      </div>
                     </div>
-                  </div>
-                  <ArrowRight size={16} className="text-slate-400 shrink-0" />
-                </button>
+                    <ArrowRight size={16} className="text-slate-400 shrink-0" />
+                  </button>
+
+                  <button onClick={() => setActiveTab('rooms')} className="w-full text-left p-3 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-950 flex items-center justify-between transition">
+                    <div className="flex items-center gap-3">
+                      <DoorOpen size={20} className="text-indigo-700 shrink-0" />
+                      <div>
+                        <div className="font-bold text-xs">Kelola Peminjaman Ruangan</div>
+                        <div className="text-[11px] text-indigo-700">Atur jadwal GSG, Aula &amp; Ruang Rapat</div>
+                      </div>
+                    </div>
+                    <ArrowRight size={16} className="text-indigo-700 shrink-0" />
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -824,7 +853,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     bg_color: '#f1f5f9',
   });
 
-  // Helper untuk menghapus file lama di Supabase Storage (bucket: event-assets)
   const removeOldStorageFile = async (publicUrl) => {
     if (!publicUrl || !publicUrl.includes('/storage/v1/object/public/event-assets/')) return;
     try {
@@ -1024,14 +1052,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     }
   };
 
-  // Helper UI untuk Banner, Lagu & Warna Tema di Modal Create & Edit
   const renderDesignFields = (stateObj, setStateFn) => (
     <div className="space-y-3 bg-indigo-50/60 p-3.5 rounded-xl border border-indigo-200/80">
       <div className="text-[11px] font-bold text-indigo-900 uppercase tracking-wider flex items-center gap-1.5">
         <Palette size={13} /> Tampilan Form, Banner &amp; Lagu Background:
       </div>
 
-      {/* Upload / Link Banner */}
       <div className="space-y-1.5">
         <label className="block font-semibold text-slate-700 flex items-center gap-1">
           <ImageIcon size={13} className="text-indigo-600" /> Gambar Banner Header (Opsional)
@@ -1068,7 +1094,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
         )}
       </div>
 
-      {/* Upload / Link Lagu Background */}
       <div className="space-y-1.5">
         <label className="block font-semibold text-slate-700 flex items-center gap-1">
           <Music size={13} className="text-indigo-600" /> Lagu Background Looping (MP3 - Opsional)
@@ -1113,7 +1138,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
         )}
       </div>
 
-      {/* Pilihan Warna Utama & Warna Background */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
         <div>
           <label className="block font-semibold text-slate-700 mb-1">Warna Utama (Header &amp; Tombol)</label>
@@ -1323,7 +1347,6 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
         </div>
       )}
 
-      {/* MODAL FORM BUILDER BARU (GOOGLE FORM STYLE) */}
       {selectedEventForBuilder && (
         <DynamicFormBuilderModal
           event={selectedEventForBuilder}
@@ -2600,7 +2623,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
                         u.role === 'EVENT_ADMIN' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-800'
                       }`}>
                         {u.role === 'SUPER_ADMIN' && '🛡️ Super Admin'}
-                        {u.role === 'ADMIN' && '👤 Admin (Utama + Jemaat & CRM)'}
+                        {u.role === 'ADMIN' && '👤 Admin (Utama + Jemaat & Fasilitas)'}
                         {u.role === 'EVENT_ADMIN' && '📅 Event Admin'}
                         {u.role === 'CHECKIN_STAFF' && '🎟️ Staff Check-In'}
                       </span>
@@ -2645,7 +2668,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Hak Akses (Role)</label>
                 <select value={newUser.role} onChange={e => setNewUser({...newUser, role: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300 font-medium">
-                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; CRM)</option>
+                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; Fasilitas)</option>
                   <option value="SUPER_ADMIN">Super Admin (Akses Semua Menu)</option>
                   <option value="CHECKIN_STAFF">Staff Check-In (Hanya Scanner QR)</option>
                 </select>
@@ -2680,7 +2703,7 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">Hak Akses (Role)</label>
                 <select value={editUser.role} onChange={e => setEditUser({...editUser, role: e.target.value})} className="w-full p-2.5 border rounded-lg border-slate-300 font-medium">
-                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; CRM)</option>
+                  <option value="ADMIN">Admin (Menu Utama + Jemaat &amp; Fasilitas)</option>
                   <option value="SUPER_ADMIN">Super Admin (Akses Semua Menu)</option>
                   <option value="CHECKIN_STAFF">Staff Check-In (Hanya Scanner QR)</option>
                 </select>
@@ -2723,7 +2746,6 @@ function OngoingModuleTitle({ title }) {
   );
 }
 
-function DigitalInvitationsModule() { return <OngoingModuleTitle title="Undangan Digital" />; }
 function GiftCardsModule() { return <OngoingModuleTitle title="Digital Gift Cards" />; }
 function EngagementModule() { return <OngoingModuleTitle title="Engagement Center" />; }
 function ReportsModule() { return <OngoingModuleTitle title="Laporan & Export Data" />; }
