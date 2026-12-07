@@ -26,6 +26,10 @@ export default function PublicRoomBookingPage({ supabase }) {
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [recurringBlocks, setRecurringBlocks] = useState([]);
+  const [roomSettings, setRoomSettings] = useState({
+    require_approval: false,
+    approver_name: 'Pak Randy',
+  });
   const [loading, setLoading] = useState(true);
 
   const [activeView, setActiveView] = useState('EXPLORE'); // EXPLORE | RECURRING | STATUS
@@ -57,21 +61,28 @@ export default function PublicRoomBookingPage({ supabase }) {
   const fetchAllData = async () => {
     setLoading(true);
 
-    // Auto-cleanup: Hapus riwayat peminjaman yang sudah lewat > 30 hari agar database tetap ringan
+    // Auto-cleanup: Hapus riwayat peminjaman yang sudah lewat > 30 hari (jadwal rutin & master ruangan aman)
     const cutoffDate = getTodayString(-30);
     await supabase.from('room_bookings').delete().lt('booking_date', cutoffDate);
 
-    const [catRes, roomRes, bookRes, recRes] = await Promise.all([
+    const [catRes, roomRes, bookRes, recRes, setRes] = await Promise.all([
       supabase.from('room_categories').select('*').order('name', { ascending: true }),
       supabase.from('rooms').select('*').eq('is_active', true).order('name', { ascending: true }),
       supabase.from('room_bookings').select('*').order('booking_date', { ascending: true }),
       supabase.from('room_recurring_blocks').select('*').eq('is_active', true).order('day_of_week', { ascending: true }),
+      supabase.from('room_settings').select('*').eq('id', 'GLOBAL').maybeSingle(),
     ]);
 
     if (catRes.data) setCategories(catRes.data);
     if (roomRes.data) setRooms(roomRes.data);
     if (bookRes.data) setBookings(bookRes.data);
     if (recRes.data) setRecurringBlocks(recRes.data);
+    if (setRes.data) {
+      setRoomSettings({
+        require_approval: Boolean(setRes.data.require_approval),
+        approver_name: setRes.data.approver_name || 'Pak Randy',
+      });
+    }
     setLoading(false);
   };
 
@@ -127,7 +138,6 @@ export default function PublicRoomBookingPage({ supabase }) {
     );
 
     if (formData.startTime && formData.endTime && formData.startTime < formData.endTime) {
-      // 1. Cek bentrok dengan Jadwal Rutin Mingguan
       const exactRecurring = sameRoomRecurring.find(
         (r) => formData.startTime < r.end_time && formData.endTime > r.start_time
       );
@@ -139,7 +149,6 @@ export default function PublicRoomBookingPage({ supabase }) {
         };
       }
 
-      // 2. Cek bentrok dengan Peminjaman Harian
       const exactBooking = sameRoomDay.find(
         (b) => formData.startTime < b.end_time && formData.endTime > b.start_time
       );
@@ -152,7 +161,6 @@ export default function PublicRoomBookingPage({ supabase }) {
       }
     }
 
-    // Jika belum bentrok di jam spesifik, tampilkan info jadwal rutin / booking lain di hari tsb
     const combinedNotices = [
       ...sameRoomRecurring.map((r) => `[Rutin ${DAYS_OF_WEEK[dow]}] ${r.start_time}-${r.end_time} WIB (${r.title})`),
       ...sameRoomDay.map((b) => `${b.start_time}-${b.end_time} WIB (${b.event_title})`),
@@ -198,6 +206,17 @@ export default function PublicRoomBookingPage({ supabase }) {
     }
 
     setSubmitting(true);
+
+    // Cek ulang setting terbaru dari database sebelum insert agar akurat real-time
+    const { data: latestSet } = await supabase
+      .from('room_settings')
+      .select('require_approval')
+      .eq('id', 'GLOBAL')
+      .maybeSingle();
+
+    const mustApprove = latestSet ? Boolean(latestSet.require_approval) : roomSettings.require_approval;
+    const initialStatus = mustApprove ? 'PENDING' : 'APPROVED';
+
     const selectedRoom = rooms.find((r) => r.id === formData.roomId);
     const bookingId = `BK-${Math.floor(100000 + Math.random() * 900000)}`;
     const fullPhone = `+62${formData.whatsapp}`;
@@ -213,7 +232,7 @@ export default function PublicRoomBookingPage({ supabase }) {
       booking_date: formData.bookingDate,
       start_time: formData.startTime,
       end_time: formData.endTime,
-      status: 'PENDING',
+      status: initialStatus,
       notes: formData.notes.trim(),
     };
 
@@ -482,7 +501,6 @@ export default function PublicRoomBookingPage({ supabase }) {
                   </p>
                 ) : (
                   <div className="space-y-2">
-                    {/* Jadwal Rutin Mingguan */}
                     {selectedDayRecurring.map((r) => (
                       <div
                         key={r.id}
@@ -507,7 +525,6 @@ export default function PublicRoomBookingPage({ supabase }) {
                       </div>
                     ))}
 
-                    {/* Peminjaman Harian */}
                     {selectedDayBookings.map((b) => (
                       <div
                         key={b.id}
@@ -530,7 +547,7 @@ export default function PublicRoomBookingPage({ supabase }) {
                                 : 'bg-amber-100 text-amber-800'
                             }`}
                           >
-                            {b.status === 'APPROVED' ? 'Disetujui' : 'Menunggu Approval'}
+                            {b.status === 'APPROVED' ? 'Disetujui' : `Menunggu ${roomSettings.approver_name}`}
                           </span>
                         </div>
                       </div>
@@ -758,17 +775,17 @@ export default function PublicRoomBookingPage({ supabase }) {
                     <div className="shrink-0">
                       {b.status === 'APPROVED' && (
                         <span className="px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-300">
-                          ✅ Disetujui Admin
+                          ✅ Terjadwal / Disetujui
                         </span>
                       )}
                       {b.status === 'REJECTED' && (
                         <span className="px-3 py-1.5 rounded-full bg-rose-100 text-rose-800 font-bold text-xs border border-rose-300">
-                          ❌ Ditolak Admin
+                          ❌ Ditolak
                         </span>
                       )}
                       {b.status === 'PENDING' && (
                         <span className="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs border border-amber-300">
-                          ⏳ Menunggu Persetujuan
+                          ⏳ Menunggu {roomSettings.approver_name}
                         </span>
                       )}
                     </div>
@@ -806,9 +823,15 @@ export default function PublicRoomBookingPage({ supabase }) {
                   <CheckCircle size={32} />
                 </div>
                 <div className="space-y-1">
-                  <h4 className="font-bold text-base text-slate-900">Permohonan Berhasil Dikirim!</h4>
+                  <h4 className="font-bold text-base text-slate-900">
+                    {bookingSuccess.status === 'APPROVED'
+                      ? 'Peminjaman Ruangan Berhasil & Langsung Disetujui!'
+                      : 'Permohonan Berhasil Dikirim!'}
+                  </h4>
                   <p className="text-slate-500">
-                    Pengajuan peminjaman ruangan Anda telah tercatat dan menunggu persetujuan Admin Sekretariat.
+                    {bookingSuccess.status === 'APPROVED'
+                      ? 'Slot ruangan Anda sudah otomatis dikunci pada tanggal & jam tersebut.'
+                      : `Pengajuan peminjaman ruangan Anda sedang menunggu persetujuan ${roomSettings.approver_name}.`}
                   </p>
                 </div>
 
@@ -818,6 +841,14 @@ export default function PublicRoomBookingPage({ supabase }) {
                   <div>📋 <strong>Kegiatan:</strong> {bookingSuccess.event_title}</div>
                   <div>📅 <strong>Jadwal:</strong> {bookingSuccess.booking_date} ({bookingSuccess.start_time} - {bookingSuccess.end_time} WIB)</div>
                   <div>👤 <strong>Peminjam:</strong> {bookingSuccess.borrower_name} ({bookingSuccess.department})</div>
+                  <div>
+                    📌 <strong>Status:</strong>{' '}
+                    <span className={`font-bold ${bookingSuccess.status === 'APPROVED' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {bookingSuccess.status === 'APPROVED'
+                        ? '✅ Langsung Disetujui (Auto-Approve)'
+                        : `⏳ Menunggu Approval ${roomSettings.approver_name}`}
+                    </span>
+                  </div>
                 </div>
 
                 <button
@@ -1005,7 +1036,11 @@ export default function PublicRoomBookingPage({ supabase }) {
                     disabled={submitting || Boolean(conflictInfo?.isExact) || Boolean(phoneError)}
                     className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl shadow disabled:opacity-50"
                   >
-                    {submitting ? 'Mengirim...' : 'Kirim Permohonan'}
+                    {submitting
+                      ? 'Memproses...'
+                      : roomSettings.require_approval
+                        ? 'Kirim Permohonan'
+                        : 'Booking Sekarang'}
                   </button>
                 </div>
               </form>
