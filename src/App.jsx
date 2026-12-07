@@ -777,7 +777,7 @@ function MetricCard({ title, value, icon, subtext, bg }) {
 }
 
 // ==========================================
-// MODULE 2: EVENT MANAGEMENT (BANNER, LAGU BGM & TEMA WARNA)
+// MODULE 2: EVENT MANAGEMENT (BANNER, LAGU BGM, TEMA & AUTO-CLEANUP STORAGE)
 // ==========================================
 function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -824,7 +824,22 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     bg_color: '#f1f5f9',
   });
 
-  const handleUploadEventAsset = async (file, folder, onSuccessUrl) => {
+  // Helper untuk menghapus file lama di Supabase Storage (bucket: event-assets)
+  const removeOldStorageFile = async (publicUrl) => {
+    if (!publicUrl || !publicUrl.includes('/storage/v1/object/public/event-assets/')) return;
+    try {
+      const storagePath = decodeURIComponent(
+        publicUrl.split('/storage/v1/object/public/event-assets/')[1].split('?')[0]
+      );
+      if (storagePath) {
+        await supabase.storage.from('event-assets').remove([storagePath]);
+      }
+    } catch (err) {
+      console.warn('Gagal menghapus file lama di storage:', err);
+    }
+  };
+
+  const handleUploadEventAsset = async (file, folder, oldUrl, onSuccessUrl) => {
     if (!file) return;
     setUploadingAsset(true);
     try {
@@ -840,8 +855,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
         .from('event-assets')
         .getPublicUrl(filePath);
 
+      if (oldUrl && oldUrl !== urlData.publicUrl) {
+        await removeOldStorageFile(oldUrl);
+      }
+
       onSuccessUrl(urlData.publicUrl);
-      showToast('File berhasil diunggah!');
+      showToast('File berhasil diunggah & file lama dibersihkan!');
     } catch (err) {
       showToast(`Gagal mengunggah file: ${err.message}`, 'error');
     } finally {
@@ -987,6 +1006,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     }
 
     setSaving(true);
+    const targetEvt = events.find((e) => e.id === eventId);
+    if (targetEvt) {
+      await removeOldStorageFile(targetEvt.banner);
+      await removeOldStorageFile(targetEvt.bg_music_url);
+    }
+
     await supabase.from('registrations').delete().eq('event_id', eventId);
     const { error } = await supabase.from('events').delete().eq('id', eventId);
     setSaving(false);
@@ -1027,7 +1052,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
               className="hidden"
               disabled={uploadingAsset}
               onChange={(e) =>
-                handleUploadEventAsset(e.target.files?.[0], 'banners', (url) =>
+                handleUploadEventAsset(e.target.files?.[0], 'banners', stateObj.banner, (url) =>
                   setStateFn((prev) => ({ ...prev, banner: url }))
                 )
               }
@@ -1064,7 +1089,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
               className="hidden"
               disabled={uploadingAsset}
               onChange={(e) =>
-                handleUploadEventAsset(e.target.files?.[0], 'music', (url) =>
+                handleUploadEventAsset(e.target.files?.[0], 'music', stateObj.bg_music_url, (url) =>
                   setStateFn((prev) => ({ ...prev, bg_music_url: url }))
                 )
               }
@@ -1076,7 +1101,10 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
             <span>🎶 Lagu terpasang</span>
             <button
               type="button"
-              onClick={() => setStateFn({ ...stateObj, bg_music_url: '' })}
+              onClick={async () => {
+                await removeOldStorageFile(stateObj.bg_music_url);
+                setStateFn({ ...stateObj, bg_music_url: '' });
+              }}
               className="text-rose-600 font-bold underline"
             >
               Hapus Lagu
@@ -2296,17 +2324,17 @@ function EmailModule() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-emerald-900">Status API Resend:</span>
+            <span className="font-bold text-emerald-900">Status API Gmail OAuth2:</span>
             <span className="bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded font-bold text-[10px]">AKTIF (SERVERLESS)</span>
           </div>
           <p className="text-emerald-800">
-            Email konfirmasi + QR Code tiket akan terkirim secara otomatis via Vercel Backend Serverless Function tiap jemaat selesai mengisi form pendaftaran.
+            Email konfirmasi tiket akan terkirim secara otomatis via Vercel Backend Serverless Function tiap jemaat selesai mengisi form pendaftaran.
           </p>
         </div>
 
         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1 font-mono text-[11px]">
-          <div><strong>Domain Pengirim:</strong> joshuamerian@tmindonesia.com</div>
-          <div><strong>API Key Status:</strong> Secured via Vercel Serverless (RESEND_API_KEY)</div>
+          <div><strong>Service:</strong> Google Workspace SMTP (OAuth2)</div>
+          <div><strong>Credentials:</strong> Secured via Vercel Serverless</div>
         </div>
       </div>
     </div>
