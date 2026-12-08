@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Calendar, Plus, Search, Trash2, Edit, Copy, ExternalLink, Repeat,
-  RefreshCw, MessageSquare, Building, CheckCircle, XCircle, ShieldCheck
+  RefreshCw, MessageSquare, CheckCircle, XCircle, ShieldCheck, Save
 } from 'lucide-react';
 
 const DAYS_OF_WEEK = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -21,7 +21,7 @@ const getDayOfWeekFromDateStr = (dateStr) => {
   return new Date(y, m - 1, d).getDay();
 };
 
-const buildRoomWaConfirmLink = (booking, approverName = 'Pak Randy') => {
+const buildRoomWaConfirmLink = (booking, approverName = 'Ko Randy') => {
   const cleanPhone = String(booking.whatsapp || '').replace(/\D/g, '');
   const statusLabel =
     booking.status === 'APPROVED'
@@ -60,12 +60,15 @@ export default function RoomBookingModule({ supabase, showToast }) {
   const [bookings, setBookings] = useState([]);
   const [recurringBlocks, setRecurringBlocks] = useState([]);
 
-  // Pengaturan Saklar Approval
+  // Pengaturan Saklar Approval & Kontak Approver (Ko Randy)
   const [roomSettings, setRoomSettings] = useState({
     require_approval: false,
-    approver_name: 'Pak Randy',
+    approver_name: 'Ko Randy',
+    approver_whatsapp: '6289685393021',
+    approver_email: '',
   });
   const [togglingApproval, setTogglingApproval] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
 
   // Filter Bookings
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -150,7 +153,9 @@ export default function RoomBookingModule({ supabase, showToast }) {
     if (setRes.data) {
       setRoomSettings({
         require_approval: Boolean(setRes.data.require_approval),
-        approver_name: setRes.data.approver_name || 'Pak Randy',
+        approver_name: setRes.data.approver_name || 'Ko Randy',
+        approver_whatsapp: setRes.data.approver_whatsapp || '6289685393021',
+        approver_email: setRes.data.approver_email || '',
       });
     }
     setLoading(false);
@@ -163,7 +168,7 @@ export default function RoomBookingModule({ supabase, showToast }) {
   const publicRoomUrl = `${window.location.origin}/#/rooms`;
 
   // ==========================================
-  // HANDLER: SAKLAR ON/OFF APPROVAL PAK RANDY
+  // HANDLER: SAKLAR ON/OFF & KONTAK APPROVER
   // ==========================================
   const handleToggleApprovalMode = async () => {
     if (togglingApproval) return;
@@ -176,7 +181,9 @@ export default function RoomBookingModule({ supabase, showToast }) {
         {
           id: 'GLOBAL',
           require_approval: nextValue,
-          approver_name: roomSettings.approver_name || 'Pak Randy',
+          approver_name: roomSettings.approver_name || 'Ko Randy',
+          approver_whatsapp: roomSettings.approver_whatsapp || '6289685393021',
+          approver_email: roomSettings.approver_email || '',
           updated_at: new Date().toISOString(),
         },
       ]);
@@ -189,9 +196,39 @@ export default function RoomBookingModule({ supabase, showToast }) {
       setRoomSettings((prev) => ({ ...prev, require_approval: nextValue }));
       showToast(
         nextValue
-          ? `Mode Approval ON: Pengajuan baru kini menunggu persetujuan ${roomSettings.approver_name}.`
+          ? `Mode Approval ON: Pengajuan baru kini dikirim ke WA & Email ${roomSettings.approver_name}.`
           : 'Mode Auto-Approve ON: Pengajuan yang tidak bentrok langsung disetujui otomatis!'
       );
+    }
+  };
+
+  const handleSaveApproverContact = async (e) => {
+    e.preventDefault();
+    setSavingContact(true);
+    let cleanWa = String(roomSettings.approver_whatsapp || '').replace(/\D/g, '');
+    if (cleanWa.startsWith('0')) cleanWa = `62${cleanWa.slice(1)}`;
+    else if (cleanWa && !cleanWa.startsWith('62')) cleanWa = `62${cleanWa}`;
+
+    const { error } = await supabase
+      .from('room_settings')
+      .upsert([
+        {
+          id: 'GLOBAL',
+          require_approval: roomSettings.require_approval,
+          approver_name: roomSettings.approver_name.trim() || 'Ko Randy',
+          approver_whatsapp: cleanWa,
+          approver_email: roomSettings.approver_email.trim(),
+          updated_at: new Date().toISOString(),
+        },
+      ]);
+
+    setSavingContact(false);
+
+    if (error) {
+      showToast(`Gagal menyimpan kontak approver: ${error.message}`, 'error');
+    } else {
+      setRoomSettings((prev) => ({ ...prev, approver_whatsapp: cleanWa }));
+      showToast(`Kontak ${roomSettings.approver_name} berhasil disimpan!`);
     }
   };
 
@@ -245,13 +282,27 @@ export default function RoomBookingModule({ supabase, showToast }) {
     if (error) {
       showToast(`Gagal memperbarui status: ${error.message}`, 'error');
     } else {
+      const updatedBooking = { ...booking, status: newStatus };
+      setBookings((prev) =>
+        prev.map((b) => (b.id === booking.id ? updatedBooking : b))
+      );
+
+      // Kirim WA konfirmasi otomatis ke nomor peminjam via Fonnte LEVIN
+      fetch('/api/notify-room-booking', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'DECISION',
+          booking: updatedBooking,
+          approverName: roomSettings.approver_name || 'Ko Randy',
+          publicUrl: publicRoomUrl,
+        }),
+      }).catch((err) => console.warn('Notif decision error:', err));
+
       showToast(
         newStatus === 'APPROVED'
-          ? `Peminjaman "${booking.event_title}" disetujui!`
-          : `Peminjaman "${booking.event_title}" ditolak.`
-      );
-      setBookings((prev) =>
-        prev.map((b) => (b.id === booking.id ? { ...b, status: newStatus } : b))
+          ? `Disetujui! Notifikasi WA otomatis terkirim ke ${booking.borrower_name}.`
+          : `Ditolak! Notifikasi WA otomatis terkirim ke ${booking.borrower_name}.`
       );
     }
   };
@@ -549,61 +600,107 @@ export default function RoomBookingModule({ supabase, showToast }) {
         </div>
       </div>
 
-      {/* SAKLAR ON/OFF MODE APPROVAL PAK RANDY */}
+      {/* SAKLAR ON/OFF MODE APPROVAL & KONTAK KO RANDY */}
       <div
-        className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
+        className={`p-4 rounded-xl border space-y-4 transition ${
           roomSettings.require_approval
             ? 'bg-amber-50/80 border-amber-300'
             : 'bg-emerald-50/80 border-emerald-300'
         }`}
       >
-        <div className="flex items-start gap-3">
-          <div
-            className={`p-2 rounded-lg shrink-0 ${
-              roomSettings.require_approval
-                ? 'bg-amber-100 text-amber-700'
-                : 'bg-emerald-100 text-emerald-700'
-            }`}
-          >
-            <ShieldCheck size={20} />
-          </div>
-          <div className="text-xs">
-            <div className="font-bold text-slate-900 flex items-center gap-2">
-              <span>Mode Persetujuan ({roomSettings.approver_name})</span>
-              <span
-                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                  roomSettings.require_approval
-                    ? 'bg-amber-200 text-amber-900'
-                    : 'bg-emerald-200 text-emerald-900'
-                }`}
-              >
-                {roomSettings.require_approval ? 'ON • Wajib Approval' : 'OFF • Auto-Approve'}
-              </span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                roomSettings.require_approval
+                  ? 'bg-amber-100 text-amber-700'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              <ShieldCheck size={20} />
             </div>
-            <p className="text-slate-600 mt-0.5 leading-relaxed">
-              {roomSettings.require_approval
-                ? `Semua pengajuan baru berstatus "Menunggu Approval" hingga disetujui oleh ${roomSettings.approver_name} / Admin.`
-                : 'Semua pengajuan yang tidak bentrok dengan jadwal rutin atau booking lain otomatis langsung disetujui.'}
-            </p>
+            <div className="text-xs">
+              <div className="font-bold text-slate-900 flex items-center gap-2">
+                <span>Mode Persetujuan ({roomSettings.approver_name})</span>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    roomSettings.require_approval
+                      ? 'bg-amber-200 text-amber-900'
+                      : 'bg-emerald-200 text-emerald-900'
+                  }`}
+                >
+                  {roomSettings.require_approval ? 'ON • Wajib Approval' : 'OFF • Auto-Approve'}
+                </span>
+              </div>
+              <p className="text-slate-600 mt-0.5 leading-relaxed">
+                {roomSettings.require_approval
+                  ? `Pengajuan baru otomatis dikirim ke WA & Email ${roomSettings.approver_name}, lalu menunggu persetujuan di dashboard.`
+                  : `Pengajuan yang tidak bentrok langsung disetujui & WA konfirmasi otomatis dikirim ke peminjam (+ info ke ${roomSettings.approver_name}).`}
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            disabled={togglingApproval}
+            onClick={handleToggleApprovalMode}
+            className={`px-4 py-2.5 rounded-xl font-bold text-xs shrink-0 transition shadow-sm ${
+              roomSettings.require_approval
+                ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+            } disabled:opacity-50`}
+          >
+            {togglingApproval
+              ? 'Menyimpan...'
+              : roomSettings.require_approval
+                ? 'Matikan Approval (Set Auto-Approve)'
+                : `Aktifkan Wajib Approval ${roomSettings.approver_name}`}
+          </button>
         </div>
 
-        <button
-          type="button"
-          disabled={togglingApproval}
-          onClick={handleToggleApprovalMode}
-          className={`px-4 py-2.5 rounded-xl font-bold text-xs shrink-0 transition shadow-sm ${
-            roomSettings.require_approval
-              ? 'bg-amber-600 hover:bg-amber-700 text-white'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-          } disabled:opacity-50`}
+        {/* FORM KONTAK PENERIMA NOTIFIKASI APPROVAL (KO RANDY) */}
+        <form
+          onSubmit={handleSaveApproverContact}
+          className="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end text-xs"
         >
-          {togglingApproval
-            ? 'Menyimpan...'
-            : roomSettings.require_approval
-              ? 'Matikan Approval (Set Auto-Approve)'
-              : `Aktifkan Wajib Approval ${roomSettings.approver_name}`}
-        </button>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Nama Approver</label>
+            <input
+              type="text"
+              value={roomSettings.approver_name}
+              onChange={(e) => setRoomSettings({ ...roomSettings, approver_name: e.target.value })}
+              placeholder="Ko Randy"
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">No. WA Approver (Fonnte)</label>
+            <input
+              type="text"
+              value={roomSettings.approver_whatsapp}
+              onChange={(e) => setRoomSettings({ ...roomSettings, approver_whatsapp: e.target.value })}
+              placeholder="6289685393021"
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg font-mono"
+            />
+          </div>
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">Email Cadangan (Opsional)</label>
+            <input
+              type="email"
+              value={roomSettings.approver_email}
+              onChange={(e) => setRoomSettings({ ...roomSettings, approver_email: e.target.value })}
+              placeholder="korandy@giiholis.org"
+              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingContact}
+            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50"
+          >
+            <Save size={14} /> {savingContact ? 'Menyimpan...' : 'Simpan Kontak'}
+          </button>
+        </form>
       </div>
 
       {/* SUB-TABS NAVIGATION */}
@@ -774,9 +871,9 @@ export default function RoomBookingModule({ supabase, showToast }) {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-lg flex items-center gap-1"
-                      title="Kirim Konfirmasi Status ke WhatsApp Peminjam"
+                      title="Kirim Konfirmasi Status Manual ke WhatsApp Peminjam"
                     >
-                      <MessageSquare size={14} /> Kirim WA
+                      <MessageSquare size={14} /> WA Manual
                     </a>
 
                     <button
