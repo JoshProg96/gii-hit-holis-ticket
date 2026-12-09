@@ -1347,7 +1347,35 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
                       <div>📅 <strong>Tanggal:</strong> {evt.date}</div>
-                      <div>⏰ <strong>Waktu:</strong> {evt.time}</div>
+                      <div>
+                        {(() => {
+                          const slots = (evt.time || '')
+                            .split(/\s*(?:\||•|\n)\s*/)
+                            .map((s) => s.trim())
+                            .filter(Boolean);
+
+                          if (slots.length <= 1) {
+                            return (
+                              <>
+                                ⏰ <strong>Waktu:</strong> {evt.time}
+                              </>
+                            );
+                          }
+
+                          return (
+                            <div>
+                              <div>⏰ <strong>Waktu :</strong></div>
+                              <div className="pl-5 mt-0.5 space-y-0.5">
+                                {slots.map((slot, idx) => (
+                                  <div key={idx}>
+                                    Kebaktian {idx + 1} : {slot}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
                       <div className="sm:col-span-2">📍 <strong>Lokasi:</strong> {evt.venue}</div>
                       <div>👨‍👩‍👧‍👦 <strong>Tipe:</strong> {isFamilyOn ? 'Rombongan' : 'Individu'}</div>
                       <div>
