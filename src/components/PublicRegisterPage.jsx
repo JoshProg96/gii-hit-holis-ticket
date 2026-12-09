@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   CheckCircle, AlertTriangle, Plus, Download, Volume2, VolumeX,
-  Upload, Star, Calendar, MapPin, Music
+  Upload, Star, Calendar, MapPin, Clock, UserPlus
 } from 'lucide-react';
 import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
@@ -94,7 +94,6 @@ export default function PublicRegisterPage({
           const ticketCount = ans.registrations?.registration_members?.length || 1;
           const val = ans.answer_value;
           if (val) {
-            // Jika jawaban checkbox dipisah koma, hitung per item
             val.split(', ').forEach((item) => {
               counts[item] = (counts[item] || 0) + ticketCount;
             });
@@ -122,9 +121,7 @@ export default function PublicRegisterPage({
             window.removeEventListener('pointerdown', tryPlayAudio);
             window.removeEventListener('keydown', tryPlayAudio);
           })
-          .catch(() => {
-            // Menunggu interaksi berikutnya jika browser masih menahan
-          });
+          .catch(() => {});
       }
     };
 
@@ -224,7 +221,6 @@ export default function PublicRegisterPage({
       const rawVal = customAnswers[field.id];
       const otherText = (otherInputs[field.id] || '').trim();
 
-      // 1. Cek Required & Format Jawaban per Tipe
       if (field.field_type === 'checkbox') {
         const selectedArr = Array.isArray(rawVal) ? [...rawVal] : [];
         const hasOther = selectedArr.includes('__OTHER__');
@@ -243,7 +239,6 @@ export default function PublicRegisterPage({
           return null;
         }
 
-        // Validasi jumlah pilihan checkbox
         if (rules.cb_rule && rules.cb_count && finalItems.length > 0) {
           const targetCount = parseInt(rules.cb_count, 10);
           if (rules.cb_rule === 'min_select' && finalItems.length < targetCount) {
@@ -260,7 +255,6 @@ export default function PublicRegisterPage({
           }
         }
 
-        // Cek kuota per opsi yang dicentang
         for (const chosen of selectedArr) {
           if (chosen === '__OTHER__') continue;
           const optObj = (field.options || []).find((o) => (typeof o === 'object' ? o.label === chosen : o === chosen));
@@ -298,7 +292,6 @@ export default function PublicRegisterPage({
           formattedList.push({ field_id: field.id, answer_value: rowSummaries.join(' | ') });
         }
       } else {
-        // Tipe tunggal: text, textarea, radio, dropdown, file, linear_scale, rating, date, time
         let finalStr = rawVal !== undefined && rawVal !== null ? String(rawVal).trim() : '';
 
         if (finalStr === '__OTHER__') {
@@ -314,7 +307,6 @@ export default function PublicRegisterPage({
           return null;
         }
 
-        // Response Validation untuk text / textarea
         if (finalStr && ['text', 'textarea'].includes(field.field_type) && rules.text_rule) {
           if (rules.text_rule === 'number' && isNaN(Number(finalStr))) {
             alert(rules.custom_error || `Jawaban untuk "${field.label}" harus berupa angka.`);
@@ -334,7 +326,6 @@ export default function PublicRegisterPage({
           }
         }
 
-        // Cek kuota untuk radio / dropdown (kecuali Other)
         if (['radio', 'dropdown'].includes(field.field_type) && rawVal && rawVal !== '__OTHER__') {
           const optObj = (field.options || []).find((o) => (typeof o === 'object' ? o.label === rawVal : o === rawVal));
           if (optObj && typeof optObj === 'object' && optObj.quota) {
@@ -493,7 +484,6 @@ export default function PublicRegisterPage({
       tickets: memberPayloads,
     });
   };
-
   const themeColor = eventData?.theme_color || '#0d9488';
   const pageBgColor = eventData?.bg_color || '#f1f5f9';
   const isDarkPage = ['#0f172a', '#1e1b4b', '#18181b'].includes(pageBgColor.toLowerCase());
@@ -523,6 +513,12 @@ export default function PublicRegisterPage({
   const isMainEventFull = eventData.capacity && eventData.capacity > 0 && eventData.registered >= eventData.capacity;
   const isQrEnabled = eventData.enable_qr ?? true;
   const isEmailEnabled = eventData.require_email ?? true;
+
+  // Pecah jadwal sesi ibadah jika dipisah dengan • atau |
+  const timeSessions = (eventData.time || '')
+    .split(/\s*(?:\||•|\n)\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   // Floating Audio Player (jika event memiliki lagu background)
   const AudioController = eventData.bg_music_url ? (
@@ -698,7 +694,7 @@ export default function PublicRegisterPage({
 
           <div className="h-2.5 w-full" style={{ backgroundColor: themeColor }} />
 
-          <div className="p-5 md:p-7 space-y-3">
+          <div className="p-5 md:p-7 space-y-3.5">
             <span
               className="inline-block text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider"
               style={{
@@ -722,15 +718,37 @@ export default function PublicRegisterPage({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600 pt-1 font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <Calendar size={14} style={{ color: themeColor }} />
-                {eventData.date} {eventData.time ? `(${eventData.time})` : ''}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin size={14} className="text-rose-500" />
-                {eventData.venue}
-              </span>
+            {/* INFO TANGGAL, LOKASI & PEMBAGIAN SESI JAM IBADAH */}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700 font-semibold">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar size={15} style={{ color: themeColor }} />
+                  {eventData.date}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={15} className="text-rose-500" />
+                  {eventData.venue}
+                </span>
+              </div>
+
+              {timeSessions.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {timeSessions.map((sessionStr, sIdx) => (
+                    <span
+                      key={sIdx}
+                      style={{
+                        backgroundColor: `${themeColor}12`,
+                        borderColor: `${themeColor}40`,
+                        color: themeColor,
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold"
+                    >
+                      <Clock size={13} />
+                      {timeSessions.length > 1 ? `Sesi ${sIdx + 1}: ${sessionStr}` : sessionStr}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -882,7 +900,7 @@ export default function PublicRegisterPage({
                     />
                   )}
 
-                  {/* 3. MULTIPLE CHOICE (RADIO + OTHER YANG BISA DIKETIK) */}
+                  {/* 3. MULTIPLE CHOICE */}
                   {field.field_type === 'radio' && (
                     <div className="space-y-2.5 pt-1">
                       {(field.options || []).map((optItem, oIdx) => {
@@ -936,7 +954,6 @@ export default function PublicRegisterPage({
                         );
                       })}
 
-                      {/* Opsi "Other:" dengan kolom input teks langsung */}
                       {hasOtherOption && (
                         <div
                           onClick={() => handleCustomAnswerChange(field.id, '__OTHER__')}
@@ -973,7 +990,7 @@ export default function PublicRegisterPage({
                     </div>
                   )}
 
-                  {/* 4. CHECKBOXES (+ OTHER YANG BISA DIKETIK) */}
+                  {/* 4. CHECKBOXES */}
                   {field.field_type === 'checkbox' && (
                     <div className="space-y-2.5 pt-1">
                       {(field.options || []).map((optItem, oIdx) => {
@@ -1145,7 +1162,7 @@ export default function PublicRegisterPage({
                     );
                   })()}
 
-                  {/* 8. RATING (BINTANG) */}
+                  {/* 8. RATING */}
                   {field.field_type === 'rating' && (() => {
                     const maxStars = rules.max_stars || 5;
                     const currentStar = Number(customAnswers[field.id] || 0);
@@ -1168,7 +1185,7 @@ export default function PublicRegisterPage({
                     );
                   })()}
 
-                  {/* 9 & 10. MULTIPLE-CHOICE GRID & TICK BOX GRID */}
+                  {/* 9 & 10. GRID */}
                   {['mc_grid', 'checkbox_grid'].includes(field.field_type) && (() => {
                     const rows = rules.rows || [];
                     const cols = rules.cols || [];
@@ -1256,59 +1273,68 @@ export default function PublicRegisterPage({
 
             {/* ANGGOTA TAMBAHAN (KELUARGA / ROMBONGAN) */}
             {regType === 'GROUP' && (
-              <div className="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <h4 className="font-bold text-sm" style={{ color: themeColor }}>
-                      2. Anggota Tambahan yang Diikutkan
-                    </h4>
-                    <p className="text-[11px] text-slate-500">Pendaftar Utama otomatis terhitung mendapat 1 Tiket.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddMember}
-                    style={{ color: themeColor }}
-                    className="font-bold flex items-center gap-1 hover:underline"
-                  >
-                    <Plus size={14} /> Tambah Anggota
-                  </button>
+              <div className="bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-4">
+                <div>
+                  <h4 className="font-bold text-sm" style={{ color: themeColor }}>
+                    2. Anggota Tambahan yang Diikutkan
+                  </h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Pendaftar Utama otomatis terhitung mendapat 1 Tiket.
+                  </p>
                 </div>
 
                 {members.length === 0 ? (
                   <div className="p-3.5 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500 text-[11px] text-center">
-                    Belum ada anggota tambahan. Klik &quot;+ Tambah Anggota&quot; di atas jika membawa keluarga/teman.
+                    Belum ada anggota tambahan. Tekan tombol di bawah untuk menambahkan anggota keluarga / rombongan.
                   </div>
                 ) : (
-                  members.map((member, idx) => (
-                    <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
-                      <div
-                        className="w-6 h-6 rounded-full flex items-center justify-center font-bold text-white text-[10px] shrink-0"
-                        style={{ backgroundColor: themeColor }}
-                      >
-                        +{idx + 1}
+                  <div className="space-y-2.5">
+                    {members.map((member, idx) => (
+                      <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white text-[11px] shrink-0"
+                          style={{ backgroundColor: themeColor }}
+                        >
+                          +{idx + 1}
+                        </div>
+                        <input
+                          required
+                          type="text"
+                          value={member.name}
+                          onChange={(e) => {
+                            const updated = [...members];
+                            updated[idx].name = e.target.value;
+                            setMembers(updated);
+                          }}
+                          placeholder={`Nama Anggota Tambahan ${idx + 1}`}
+                          className="flex-1 p-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMember(idx)}
+                          className="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition"
+                          title="Hapus Anggota Ini"
+                        >
+                          ✕
+                        </button>
                       </div>
-                      <input
-                        required
-                        type="text"
-                        value={member.name}
-                        onChange={(e) => {
-                          const updated = [...members];
-                          updated[idx].name = e.target.value;
-                          setMembers(updated);
-                        }}
-                        placeholder={`Nama Anggota Tambahan ${idx + 1}`}
-                        className="flex-1 p-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMember(idx)}
-                        className="text-rose-500 hover:text-rose-700 p-1 font-bold"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleAddMember}
+                  style={{
+                    backgroundColor: `${themeColor}14`,
+                    borderColor: themeColor,
+                    color: themeColor,
+                  }}
+                  className="w-full py-3 px-4 rounded-xl border-2 border-dashed font-bold text-xs flex items-center justify-center gap-2 hover:opacity-85 active:scale-[0.99] transition shadow-xs"
+                >
+                  <UserPlus size={16} />
+                  <span>+ Tambah Anggota Keluarga / Rombongan</span>
+                </button>
               </div>
             )}
 
