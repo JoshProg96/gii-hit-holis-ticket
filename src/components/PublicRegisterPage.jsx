@@ -86,7 +86,8 @@ export default function PublicRegisterPage({
       const { data: answersData } = await supabase
         .from('registration_answers')
         .select('answer_value, registration_id, registrations!inner(event_id, registration_members(id))')
-        .eq('registrations.event_id', eventId);
+        .eq('registrations.event_id', eventId)
+        .limit(5000);
 
       const counts = {};
       if (answersData) {
