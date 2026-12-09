@@ -42,106 +42,156 @@ const PAGE_BG_COLORS = [
 ];
 
 // ==========================================
-// HELPER: TIME RANGE PICKER (JAM 00-23 & MENIT 00-59 + SELESAI)
+// HELPER: MULTI-SESI TIME RANGE PICKER (BISA 1, 2, 3+ JAM IBADAH)
 // ==========================================
 const HOURS_LIST = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
-function parseTimeRangeString(str) {
-  const defaultVal = { startHour: '07', startMin: '30', endHour: '10', endMin: '00' };
+function parseSingleSlot(str) {
+  const defaultVal = { startHour: '07', startMin: '30', endHour: '09', endMin: '30' };
   if (!str) return defaultVal;
   const cleaned = str.replace(/\s*WIB\s*$/i, '').trim();
   const parts = cleaned.split(/\s*-\s*/);
-  if (parts.length < 2) return defaultVal;
 
-  const [sh, sm] = parts[0].split(/[:.]/);
+  const [sh, sm] = (parts[0] || '').split(/[:.]/);
   const startHour = HOURS_LIST.includes(sh) ? sh : '07';
   const startMin = MINUTES_LIST.includes(sm) ? sm : '30';
 
-  if (/selesai/i.test(parts[1])) {
+  if (!parts[1] || /selesai/i.test(parts[1])) {
     return { startHour, startMin, endHour: 'SELESAI', endMin: '00' };
   }
 
   const [eh, em] = parts[1].split(/[:.]/);
-  const endHour = HOURS_LIST.includes(eh) ? eh : '10';
-  const endMin = MINUTES_LIST.includes(em) ? em : '00';
+  const endHour = HOURS_LIST.includes(eh) ? eh : '09';
+  const endMin = MINUTES_LIST.includes(em) ? em : '30';
   return { startHour, startMin, endHour, endMin };
 }
 
-function formatTimeRangeString({ startHour, startMin, endHour, endMin }) {
+function formatSingleSlot({ startHour, startMin, endHour, endMin }) {
   const startStr = `${startHour}.${startMin}`;
   const endStr = endHour === 'SELESAI' ? 'Selesai' : `${endHour}.${endMin}`;
   return `${startStr} - ${endStr} WIB`;
 }
 
 function TimeRangePicker({ value, onChange }) {
-  const parsed = parseTimeRangeString(value);
+  const rawSlots = (value || '07.30 - 09.30 WIB')
+    .split(/\s*(?:\||•|\n)\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
-  const handleUpdate = (patch) => {
-    const next = { ...parsed, ...patch };
-    onChange(formatTimeRangeString(next));
+  const slots = (rawSlots.length > 0 ? rawSlots : ['07.30 - 09.30 WIB']).map(parseSingleSlot);
+
+  const emitSlots = (nextSlots) => {
+    const formatted = nextSlots.map(formatSingleSlot).join(' • ');
+    onChange(formatted);
+  };
+
+  const handleUpdateSlot = (idx, patch) => {
+    const next = slots.map((s, i) => (i === idx ? { ...s, ...patch } : s));
+    emitSlots(next);
+  };
+
+  const handleAddSlot = () => {
+    const last = slots[slots.length - 1];
+    const nextHourNum = (parseInt(last.startHour, 10) + 3) % 24;
+    const nextStartHour = String(nextHourNum).padStart(2, '0');
+    const nextEndHour = String((nextHourNum + 2) % 24).padStart(2, '0');
+    emitSlots([
+      ...slots,
+      { startHour: nextStartHour, startMin: last.startMin, endHour: nextEndHour, endMin: last.startMin },
+    ]);
+  };
+
+  const handleRemoveSlot = (idx) => {
+    if (slots.length <= 1) return;
+    emitSlots(slots.filter((_, i) => i !== idx));
   };
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
-          <select
-            value={parsed.startHour}
-            onChange={(e) => handleUpdate({ startHour: e.target.value })}
-            className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
-            title="Jam Mulai"
-          >
-            {HOURS_LIST.map((h) => (
-              <option key={h} value={h}>{h}</option>
-            ))}
-          </select>
-          <span className="font-bold text-slate-400 select-none">:</span>
-          <select
-            value={parsed.startMin}
-            onChange={(e) => handleUpdate({ startMin: e.target.value })}
-            className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
-            title="Menit Mulai"
-          >
-            {MINUTES_LIST.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-        </div>
-
-        <span className="text-slate-400 font-bold text-xs shrink-0">s/d</span>
-
-        <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-2">
-          <select
-            value={parsed.endHour}
-            onChange={(e) => handleUpdate({ endHour: e.target.value })}
-            className={`${parsed.endHour === 'SELESAI' ? 'w-20' : 'w-9'} appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none`}
-            title="Jam Selesai"
-          >
-            {HOURS_LIST.map((h) => (
-              <option key={h} value={h}>{h}</option>
-            ))}
-            <option value="SELESAI">Selesai</option>
-          </select>
-          {parsed.endHour !== 'SELESAI' && (
-            <>
+    <div className="space-y-2">
+      {slots.map((slot, idx) => (
+        <div key={idx} className="space-y-1">
+          {slots.length > 1 && (
+            <div className="flex items-center justify-between text-[10px] font-bold text-teal-700">
+              <span>Sesi Ibadah {idx + 1}</span>
+              <button
+                type="button"
+                onClick={() => handleRemoveSlot(idx)}
+                className="text-rose-600 hover:underline"
+              >
+                Hapus Sesi
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5">
+            <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-1.5">
+              <select
+                value={slot.startHour}
+                onChange={(e) => handleUpdateSlot(idx, { startHour: e.target.value })}
+                className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
+                title="Jam Mulai"
+              >
+                {HOURS_LIST.map((h) => (
+                  <option key={h} value={h}>{h}</option>
+                ))}
+              </select>
               <span className="font-bold text-slate-400 select-none">:</span>
               <select
-                value={parsed.endMin}
-                onChange={(e) => handleUpdate({ endMin: e.target.value })}
+                value={slot.startMin}
+                onChange={(e) => handleUpdateSlot(idx, { startMin: e.target.value })}
                 className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
-                title="Menit Selesai"
+                title="Menit Mulai"
               >
                 {MINUTES_LIST.map((m) => (
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
-            </>
-          )}
+            </div>
+
+            <span className="text-slate-400 font-bold text-xs shrink-0">s/d</span>
+
+            <div className="flex-1 flex items-center justify-center border border-slate-300 rounded-lg bg-slate-50/70 hover:border-teal-500 transition py-2 px-1.5">
+              <select
+                value={slot.endHour}
+                onChange={(e) => handleUpdateSlot(idx, { endHour: e.target.value })}
+                className={`${slot.endHour === 'SELESAI' ? 'w-20' : 'w-9'} appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none`}
+                title="Jam Selesai"
+              >
+                {HOURS_LIST.map((h) => (
+                  <option key={h} value={h}>{h}</option>
+                ))}
+                <option value="SELESAI">Selesai</option>
+              </select>
+              {slot.endHour !== 'SELESAI' && (
+                <>
+                  <span className="font-bold text-slate-400 select-none">:</span>
+                  <select
+                    value={slot.endMin}
+                    onChange={(e) => handleUpdateSlot(idx, { endMin: e.target.value })}
+                    className="w-9 appearance-none bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none"
+                    title="Menit Selesai"
+                  >
+                    {MINUTES_LIST.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-      <div className="text-[10px] text-slate-500 font-mono">
-        Preview: <strong className="text-teal-700">{formatTimeRangeString(parsed)}</strong>
+      ))}
+
+      <button
+        type="button"
+        onClick={handleAddSlot}
+        className="w-full py-1.5 px-3 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+      >
+        + Tambah Jam / Sesi Ibadah
+      </button>
+
+      <div className="text-[10px] text-slate-500 font-mono leading-relaxed">
+        Preview: <strong className="text-teal-700">{slots.map(formatSingleSlot).join(' • ')}</strong>
       </div>
     </div>
   );
