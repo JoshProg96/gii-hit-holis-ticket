@@ -373,7 +373,8 @@ export default function App() {
   const fetchDashboardData = async () => {
     const { data: regData } = await supabase
       .from('registrations')
-      .select('*, registration_members(*)');
+      .select('*, registration_members(*)')
+      .limit(5000);
     if (regData) setRegistrations(regData);
   };
 
@@ -2149,7 +2150,8 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     const { data, error } = await supabase
       .from('registrations')
       .select('*, events(name, enable_qr), registration_members(*), registration_answers(*, event_form_fields(label))')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(5000);
 
     if (error) {
       console.error("Error fetching registrations:", error);
