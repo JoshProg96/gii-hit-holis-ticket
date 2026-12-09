@@ -2,7 +2,7 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>GII Holis Connect</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
@@ -88,6 +88,15 @@
       /* Pastikan QR Code tetap kontras putih agar mudah di-scan kamera */
       html.dark img[alt*="QR Code"] {
         background-color: #ffffff !important;
+      }
+
+      /* Mencegah Auto-Zoom di Safari iOS & Android saat tap input/select */
+      @media screen and (max-width: 768px) {
+        input,
+        select,
+        textarea {
+          font-size: 16px !important;
+        }
       }
     </style>
   </head>
