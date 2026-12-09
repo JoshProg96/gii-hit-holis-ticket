@@ -476,13 +476,22 @@ export default function PublicRegisterPage({
       });
     }
 
-    setSubmitting(false);
-    setSuccessRegistration({
-      regId,
-      event: eventData,
-      mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
-      tickets: memberPayloads,
-    });
+    const summaryAnswers = validatedAnswers.map((ans) => {
+   const matchedField = customFields.find((f) => f.id === ans.field_id);
+   return {
+     label: matchedField?.label || 'Pilihan',
+     value: ans.answer_value,
+   };
+ });
+
+ setSubmitting(false);
+ setSuccessRegistration({
+   regId,
+   event: eventData,
+   mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
+   tickets: memberPayloads,
+   answers: summaryAnswers,
+ });
   };
   const themeColor = eventData?.theme_color || '#0d9488';
   const pageBgColor = eventData?.bg_color || '#f1f5f9';
@@ -569,10 +578,22 @@ export default function PublicRegisterPage({
             </div>
 
             <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-              <div>👤 <strong>Nama Utama:</strong> {successRegistration.mainContact.name} ({successRegistration.mainContact.whatsapp})</div>
-              <div>📅 <strong>Tanggal:</strong> {successRegistration.event.date}</div>
-              <div>📍 <strong>Lokasi:</strong> {successRegistration.event.venue}</div>
-            </div>
+           <div>👤 <strong>Nama Utama:</strong> {successRegistration.mainContact.name} ({successRegistration.mainContact.whatsapp})</div>
+           <div>📅 <strong>Tanggal:</strong> {successRegistration.event.date}</div>
+           <div>📍 <strong>Lokasi:</strong> {successRegistration.event.venue}</div>
+           {successRegistration.answers && successRegistration.answers.length > 0 && (
+             <div className="pt-2 mt-2 border-t border-slate-200 space-y-1">
+               {successRegistration.answers.map((item, idx) => (
+                 <div key={idx}>
+                   ✅ <strong>{item.label}:</strong>{' '}
+                   <span className="font-bold" style={{ color: themeColor }}>
+                     {item.value}
+                   </span>
+                 </div>
+               ))}
+             </div>
+           )}
+         </div>
 
             {isQrEnabled ? (
               <div className="space-y-3">
