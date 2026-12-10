@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
+const PARTICIPANT_CATEGORIES = ['Umum', 'Remaja', 'Sweety Kids'];
+
 function formatDateDDMMYYYY(dateStr) {
   if (!dateStr) return '';
   const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -34,6 +36,7 @@ export default function PublicRegisterPage({
 
   const [formData, setFormData] = useState({
     name: '',
+    category: 'Umum',
     whatsapp: '',
     email: '',
     notes: '',
@@ -217,7 +220,7 @@ export default function PublicRegisterPage({
     }
   };
 
-  const handleAddMember = () => setMembers([...members, { name: '' }]);
+  const handleAddMember = () => setMembers([...members, { name: '', category: 'Umum' }]);
   const handleRemoveMember = (index) => setMembers(members.filter((_, i) => i !== index));
 
   const validateAndFormatAnswers = (totalRequestedTickets) => {
@@ -434,7 +437,7 @@ export default function PublicRegisterPage({
         registration_id: regId,
         ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
         name: cleanInputName,
-        category: 'Umum',
+        category: formData.category || 'Umum',
       },
     ];
 
@@ -444,7 +447,7 @@ export default function PublicRegisterPage({
         registration_id: regId,
         ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
         name: m.name.trim(),
-        category: 'Umum',
+        category: m.category || 'Umum',
       }));
       memberPayloads = [...memberPayloads, ...extraMembers];
     }
@@ -484,22 +487,23 @@ export default function PublicRegisterPage({
     }
 
     const summaryAnswers = validatedAnswers.map((ans) => {
-   const matchedField = customFields.find((f) => f.id === ans.field_id);
-   return {
-     label: matchedField?.label || 'Pilihan',
-     value: ans.answer_value,
-   };
- });
+      const matchedField = customFields.find((f) => f.id === ans.field_id);
+      return {
+        label: matchedField?.label || 'Pilihan',
+        value: ans.answer_value,
+      };
+    });
 
- setSubmitting(false);
- setSuccessRegistration({
-   regId,
-   event: eventData,
-   mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
-   tickets: memberPayloads,
-   answers: summaryAnswers,
- });
+    setSubmitting(false);
+    setSuccessRegistration({
+      regId,
+      event: eventData,
+      mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
+      tickets: memberPayloads,
+      answers: summaryAnswers,
+    });
   };
+
   const themeColor = eventData?.theme_color || '#0d9488';
   const pageBgColor = eventData?.bg_color || '#f1f5f9';
   const isDarkPage = ['#0f172a', '#1e1b4b', '#18181b'].includes(pageBgColor.toLowerCase());
@@ -617,7 +621,7 @@ export default function PublicRegisterPage({
                   >
                     <div className="w-full flex justify-between items-center text-[10px] text-slate-500 font-bold border-b pb-1">
                       <span>TIKET #{idx + 1}</span>
-                      <span style={{ color: themeColor }}>Umum</span>
+                      <span style={{ color: themeColor }}>{tkt.category || 'Umum'}</span>
                     </div>
                     <div className="font-bold text-sm text-slate-900">{tkt.name}</div>
 
@@ -670,9 +674,12 @@ export default function PublicRegisterPage({
                 <div className="space-y-2">
                   {successRegistration.tickets.map((tkt, idx) => (
                     <div key={tkt.id} className="bg-slate-50 p-3 rounded-lg border border-slate-200 flex justify-between items-center text-xs">
-                      <div>
-                        <span className="text-slate-400 font-mono mr-2">#{idx + 1}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400 font-mono">#{idx + 1}</span>
                         <strong className="text-slate-900">{tkt.name}</strong>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold">
+                          {tkt.category || 'Umum'}
+                        </span>
                       </div>
                       <span className="text-[10px] px-2 py-0.5 rounded border font-mono font-bold" style={{ color: themeColor, borderColor: themeColor }}>
                         {tkt.ticket_id}
@@ -686,7 +693,7 @@ export default function PublicRegisterPage({
             <button
               onClick={() => {
                 setSuccessRegistration(null);
-                setFormData({ name: '', whatsapp: '', email: '', notes: '' });
+                setFormData({ name: '', category: 'Umum', whatsapp: '', email: '', notes: '' });
                 setCustomAnswers({});
                 setOtherInputs({});
                 setMembers([]);
@@ -815,7 +822,7 @@ export default function PublicRegisterPage({
                   type="button"
                   onClick={() => {
                     setRegType('GROUP');
-                    if (members.length === 0) setMembers([{ name: '' }]);
+                    if (members.length === 0) setMembers([{ name: '', category: 'Umum' }]);
                   }}
                   style={regType === 'GROUP' ? { backgroundColor: themeColor, color: '#ffffff' } : {}}
                   className={`py-2.5 px-3 rounded-xl transition-all ${
@@ -833,18 +840,37 @@ export default function PublicRegisterPage({
                 {regType === 'INDIVIDUAL' ? 'Informasi Data Peserta' : '1. Informasi Kontak Utama'}
               </h4>
 
-              <div>
-                <label className="block text-slate-800 mb-1.5 font-bold">
-                  Nama Lengkap <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  required
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Joshua Merian Limas"
-                  className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-slate-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-slate-800 mb-1.5 font-bold">
+                    Nama Lengkap <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Contoh: Joshua Merian Limas"
+                    className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-800 mb-1.5 font-bold">
+                    Kategori <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold focus:bg-white focus:outline-none focus:border-slate-500"
+                  >
+                    {PARTICIPANT_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className={`grid grid-cols-1 ${isEmailEnabled ? 'sm:grid-cols-2' : ''} gap-3.5`}>
@@ -1321,33 +1347,54 @@ export default function PublicRegisterPage({
                 ) : (
                   <div className="space-y-2.5">
                     {members.map((member, idx) => (
-                      <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center gap-3">
-                        <div
-                          className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white text-[11px] shrink-0"
-                          style={{ backgroundColor: themeColor }}
-                        >
-                          +{idx + 1}
+                      <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                        <div className="flex items-center gap-2.5 flex-1">
+                          <div
+                            className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white text-[11px] shrink-0"
+                            style={{ backgroundColor: themeColor }}
+                          >
+                            +{idx + 1}
+                          </div>
+                          <input
+                            required
+                            type="text"
+                            value={member.name}
+                            onChange={(e) => {
+                              const updated = [...members];
+                              updated[idx].name = e.target.value;
+                              setMembers(updated);
+                            }}
+                            placeholder={`Nama Anggota Tambahan ${idx + 1}`}
+                            className="flex-1 p-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs"
+                          />
                         </div>
-                        <input
-                          required
-                          type="text"
-                          value={member.name}
-                          onChange={(e) => {
-                            const updated = [...members];
-                            updated[idx].name = e.target.value;
-                            setMembers(updated);
-                          }}
-                          placeholder={`Nama Anggota Tambahan ${idx + 1}`}
-                          className="flex-1 p-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveMember(idx)}
-                          className="px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition"
-                          title="Hapus Anggota Ini"
-                        >
-                          ✕
-                        </button>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={member.category || 'Umum'}
+                            onChange={(e) => {
+                              const updated = [...members];
+                              updated[idx].category = e.target.value;
+                              setMembers(updated);
+                            }}
+                            className="flex-1 sm:w-32 p-2.5 bg-white border border-slate-300 rounded-lg text-slate-900 font-semibold text-xs"
+                          >
+                            {PARTICIPANT_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveMember(idx)}
+                            className="px-2.5 py-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs transition shrink-0"
+                            title="Hapus Anggota Ini"
+                          >
+                            ✕
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
