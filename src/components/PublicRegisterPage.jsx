@@ -5,6 +5,12 @@ import {
 } from 'lucide-react';
 import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
+function formatDateDDMMYYYY(dateStr) {
+  if (!dateStr) return '';
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : dateStr;
+}
+
 export default function PublicRegisterPage({
   eventId,
   supabase,
@@ -585,7 +591,7 @@ export default function PublicRegisterPage({
               return (
                 <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
                   <div>👤 <strong>Nama Utama:</strong> {successRegistration.mainContact.name} ({successRegistration.mainContact.whatsapp})</div>
-                  <div>📅 <strong>Tanggal:</strong> {successRegistration.event.date}</div>
+                  <div>📅 <strong>Tanggal:</strong> {formatDateDDMMYYYY(successRegistration.event.date)}</div>
                   {chosenTimeItem && (
                     <div>
                       ⏰ <strong>Jam Ibadah:</strong>{' '}
@@ -635,7 +641,7 @@ export default function PublicRegisterPage({
                             ticket: tkt,
                             index: idx,
                             eventName: successRegistration.event.name,
-                            eventDate: successRegistration.event.date,
+                            eventDate: formatDateDDMMYYYY(successRegistration.event.date),
                             eventVenue: successRegistration.event.venue,
                           });
                         } catch (err) {
@@ -748,7 +754,7 @@ export default function PublicRegisterPage({
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-700 font-semibold">
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar size={15} style={{ color: themeColor }} />
-                  {eventData.date}
+                  {formatDateDDMMYYYY(eventData.date)}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin size={15} className="text-rose-500" />
