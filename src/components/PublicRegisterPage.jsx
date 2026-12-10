@@ -782,7 +782,7 @@ export default function PublicRegisterPage({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold"
                     >
                       <Clock size={13} />
-                      {timeSessions.length > 1 ? `Sesi ${sIdx + 1}: ${sessionStr}` : sessionStr}
+                      {timeSessions.length > 1 ? `KU ${sIdx + 1}: ${sessionStr}` : sessionStr}
                     </span>
                   ))}
                 </div>
