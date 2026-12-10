@@ -2142,6 +2142,17 @@ function CheckInModule({ showToast, onCheckInSuccess }) {
 // ==========================================
 // MODULE 4: DATA REGISTRASI & PENDAFTARAN JEMAAT
 // ==========================================
+function getCategoryBadgeStyle(category) {
+  const cat = (category || 'Umum').trim();
+  if (cat === 'Remaja') {
+    return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+  }
+  if (cat === 'Sweety Kids') {
+    return 'bg-amber-100 text-amber-800 border-amber-200';
+  }
+  return 'bg-slate-200/80 text-slate-700 border-slate-300';
+}
+
 function RegistrationsModule({ events, showToast, onRefreshAll }) {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -2220,12 +2231,36 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     setProcessingId(null);
   };
 
-  const filteredRegs = registrations.filter(reg => {
-    const matchEvent = selectedEventId === 'ALL' || reg.event_id === selectedEventId;
-    const matchSearch = reg.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                        reg.whatsapp.includes(searchQuery) ||
-                        (reg.registration_members && reg.registration_members.some(m => m.name.toLowerCase().includes(searchQuery.toLowerCase()) || m.ticket_id.toLowerCase().includes(searchQuery.toLowerCase())));
-    return matchEvent && matchSearch;
+  const eventFilteredRegs = registrations.filter(
+    (reg) => selectedEventId === 'ALL' || reg.event_id === selectedEventId
+  );
+
+  // Hitung rincian kategori & jatah konsumsi (Umum + Remaja) sesuai acara yang dipilih
+  const categorySummary = eventFilteredRegs.reduce(
+    (acc, reg) => {
+      (reg.registration_members || []).forEach((mem) => {
+        const cat = (mem.category || 'Umum').trim();
+        if (cat === 'Remaja') acc.remaja += 1;
+        else if (cat === 'Sweety Kids') acc.sweetyKids += 1;
+        else acc.umum += 1;
+      });
+      return acc;
+    },
+    { umum: 0, remaja: 0, sweetyKids: 0 }
+  );
+  const totalMealPortions = categorySummary.umum + categorySummary.remaja;
+
+  const filteredRegs = eventFilteredRegs.filter((reg) => {
+    const matchSearch =
+      reg.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      reg.whatsapp.includes(searchQuery) ||
+      (reg.registration_members &&
+        reg.registration_members.some(
+          (m) =>
+            m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            m.ticket_id.toLowerCase().includes(searchQuery.toLowerCase())
+        ));
+    return matchSearch;
   });
 
   return (
@@ -2251,6 +2286,33 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
           <button onClick={fetchRegistrations} className="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 text-xs font-semibold flex items-center gap-1">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh Data
           </button>
+        </div>
+      </div>
+
+      {/* Ringkasan Kategori Peserta & Jatah Konsumsi (Khusus Admin) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-[11px] font-semibold text-slate-500">Kategori: Umum</div>
+          <div className="text-xl font-black text-slate-900 mt-0.5">{categorySummary.umum} <span className="text-xs font-normal text-slate-400">orang</span></div>
+          <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Dapat konsumsi</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-xl border border-indigo-200/80 shadow-sm">
+          <div className="text-[11px] font-semibold text-indigo-700">Kategori: Remaja</div>
+          <div className="text-xl font-black text-indigo-900 mt-0.5">{categorySummary.remaja} <span className="text-xs font-normal text-indigo-400">orang</span></div>
+          <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Dapat konsumsi</div>
+        </div>
+
+        <div className="bg-white p-3.5 rounded-xl border border-amber-200/80 shadow-sm">
+          <div className="text-[11px] font-semibold text-amber-700">Kategori: Sweety Kids</div>
+          <div className="text-xl font-black text-amber-900 mt-0.5">{categorySummary.sweetyKids} <span className="text-xs font-normal text-amber-500">anak</span></div>
+          <div className="text-[10px] text-slate-500 font-medium mt-0.5">— Tidak dihitung konsumsi</div>
+        </div>
+
+        <div className="bg-emerald-50 p-3.5 rounded-xl border border-emerald-300 shadow-sm">
+          <div className="text-[11px] font-bold text-emerald-900">🍱 Total Porsi Konsumsi</div>
+          <div className="text-xl font-black text-emerald-800 mt-0.5">{totalMealPortions} <span className="text-xs font-semibold text-emerald-700">porsi</span></div>
+          <div className="text-[10px] text-emerald-700 mt-0.5">Umum ({categorySummary.umum}) + Remaja ({categorySummary.remaja})</div>
         </div>
       </div>
 
@@ -2342,45 +2404,53 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
 
                 <div className="space-y-2">
                   <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Daftar Tiket Terbit ({reg.registration_members?.length || 0} Porsi)
+                    Daftar Tiket Terbit ({reg.registration_members?.length || 0} Peserta)
                   </h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {reg.registration_members?.map(mem => (
-                      <div key={mem.id} className={`p-3 rounded-lg border flex flex-col justify-between text-xs gap-3 ${mem.checked_in ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <div className="font-bold text-slate-900 text-sm">{mem.name}</div>
-                            <div className="text-[10px] font-mono font-bold text-teal-700 mt-0.5">{mem.ticket_id}</div>
+                    {reg.registration_members?.map(mem => {
+                      const catLabel = mem.category || 'Umum';
+                      return (
+                        <div key={mem.id} className={`p-3 rounded-lg border flex flex-col justify-between text-xs gap-3 ${mem.checked_in ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200 hover:border-slate-300'}`}>
+                          <div className="flex justify-between items-start gap-2">
+                            <div>
+                              <div className="font-bold text-slate-900 text-sm">{mem.name}</div>
+                              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                <span className="text-[10px] font-mono font-bold text-teal-700">{mem.ticket_id}</span>
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${getCategoryBadgeStyle(catLabel)}`}>
+                                  {catLabel}
+                                </span>
+                              </div>
+                            </div>
+                            
+                            {hasQr && (
+                              <button 
+                                onClick={() => setActiveQrModal({ member: mem, eventName: reg.events?.name, eventId: reg.event_id })}
+                                className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-md shadow-sm transition shrink-0" 
+                                title="Tampilkan QR Code"
+                              >
+                                <QrCode size={16} />
+                              </button>
+                            )}
                           </div>
-                          
-                          {hasQr && (
-                            <button 
-                              onClick={() => setActiveQrModal({ member: mem, eventName: reg.events?.name, eventId: reg.event_id })}
-                              className="p-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-md shadow-sm transition" 
-                              title="Tampilkan QR Code"
-                            >
-                              <QrCode size={16} />
-                            </button>
-                          )}
-                        </div>
 
-                        <div className="pt-2 border-t border-slate-200/60 flex justify-between items-center">
-                          {mem.checked_in ? (
-                            <span className="w-full text-center px-2 py-1 bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-md border border-emerald-300">
-                              ✓ Hadir ({mem.check_in_time || 'Checked-In'})
-                            </span>
-                          ) : (
-                            <button
-                              disabled={processingId === mem.id}
-                              onClick={() => handleManualCheckIn(mem, reg.event_id)}
-                              className="w-full py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-md shadow-sm transition flex items-center justify-center gap-1 disabled:opacity-50"
-                            >
-                              {processingId === mem.id ? 'Memproses...' : '✓ Set Hadir Manual'}
-                            </button>
-                          )}
+                          <div className="pt-2 border-t border-slate-200/60 flex justify-between items-center">
+                            {mem.checked_in ? (
+                              <span className="w-full text-center px-2 py-1 bg-emerald-100 text-emerald-800 text-[11px] font-bold rounded-md border border-emerald-300">
+                                ✓ Hadir ({mem.check_in_time || 'Checked-In'})
+                              </span>
+                            ) : (
+                              <button
+                                disabled={processingId === mem.id}
+                                onClick={() => handleManualCheckIn(mem, reg.event_id)}
+                                className="w-full py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-md shadow-sm transition flex items-center justify-center gap-1 disabled:opacity-50"
+                              >
+                                {processingId === mem.id ? 'Memproses...' : '✓ Set Hadir Manual'}
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -2399,7 +2469,9 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
 
             <div className="space-y-1">
               <h3 className="font-bold text-base text-slate-900">{activeQrModal.member.name}</h3>
-              <p className="text-xs text-slate-500">{activeQrModal.eventName || 'GII Holis Event'}</p>
+              <p className="text-xs text-slate-500">
+                {activeQrModal.eventName || 'GII Holis Event'} • <strong>{activeQrModal.member.category || 'Umum'}</strong>
+              </p>
             </div>
 
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 inline-block mx-auto shadow-inner">
@@ -2847,14 +2919,21 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
 function ReportsModule({ events, showToast }) {
   const [selectedEventId, setSelectedEventId] = useState('ALL');
   const [exporting, setExporting] = useState(false);
-  const [stats, setStats] = useState({ totalReg: 0, totalTickets: 0, totalCheckedIn: 0 });
+  const [stats, setStats] = useState({
+    totalReg: 0,
+    totalTickets: 0,
+    totalCheckedIn: 0,
+    umum: 0,
+    remaja: 0,
+    sweetyKids: 0,
+  });
   const [loadingStats, setLoadingStats] = useState(true);
 
   const loadSummaryStats = async (evtId) => {
     setLoadingStats(true);
     let query = supabase
       .from('registrations')
-      .select('id, event_id, registration_members(id, checked_in)')
+      .select('id, event_id, registration_members(id, checked_in, category)')
       .limit(5000);
 
     if (evtId !== 'ALL') {
@@ -2866,12 +2945,23 @@ function ReportsModule({ events, showToast }) {
       const totalReg = data.length;
       let totalTickets = 0;
       let totalCheckedIn = 0;
+      let umum = 0;
+      let remaja = 0;
+      let sweetyKids = 0;
+
       data.forEach((r) => {
         const mems = r.registration_members || [];
         totalTickets += mems.length;
         totalCheckedIn += mems.filter((m) => m.checked_in).length;
+        mems.forEach((m) => {
+          const cat = (m.category || 'Umum').trim();
+          if (cat === 'Remaja') remaja += 1;
+          else if (cat === 'Sweety Kids') sweetyKids += 1;
+          else umum += 1;
+        });
       });
-      setStats({ totalReg, totalTickets, totalCheckedIn });
+
+      setStats({ totalReg, totalTickets, totalCheckedIn, umum, remaja, sweetyKids });
     }
     setLoadingStats(false);
   };
@@ -2947,6 +3037,9 @@ function ReportsModule({ events, showToast }) {
           : '-';
 
         members.forEach((mem, mIdx) => {
+          const categoryLabel = (mem.category || 'Umum').trim();
+          const getsMeal = categoryLabel === 'Umum' || categoryLabel === 'Remaja';
+
           const baseRow = {
             'No': rowNum++,
             'ID Pendaftaran': reg.id,
@@ -2954,6 +3047,8 @@ function ReportsModule({ events, showToast }) {
             'Nama Acara': reg.events?.name || '-',
             'Tanggal Acara': formatDateDDMMYYYY(reg.events?.date) || '-',
             'Nama Peserta': mem.name,
+            'Kategori Peserta': categoryLabel,
+            'Jatah Konsumsi': getsMeal ? 'Ya' : 'Tidak',
             'Status Peserta': mIdx === 0 ? 'Pendaftar Utama' : 'Anggota Rombongan',
             'Pendaftar Utama': reg.name,
             'No. WhatsApp': reg.whatsapp ? `'${reg.whatsapp}` : '-',
@@ -3004,6 +3099,7 @@ function ReportsModule({ events, showToast }) {
   const attendancePct = stats.totalTickets > 0
     ? Math.round((stats.totalCheckedIn / stats.totalTickets) * 100)
     : 0;
+  const mealTotal = stats.umum + stats.remaja;
 
   return (
     <div className="space-y-6">
@@ -3011,7 +3107,7 @@ function ReportsModule({ events, showToast }) {
         <div>
           <h3 className="font-bold text-base text-slate-900">Laporan &amp; Export Data Excel (.xlsx)</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Unduh rekap lengkap pendaftar, anggota rombongan, jawaban form kustom, dan status kehadiran
+            Unduh rekap lengkap pendaftar, kategori peserta, estimasi konsumsi, jawaban form kustom, dan status kehadiran
           </p>
         </div>
 
@@ -3040,7 +3136,8 @@ function ReportsModule({ events, showToast }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Baris 1: Statistik Kehadiran & Porsi Konsumsi */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="text-xs font-semibold text-slate-500">Total Formulir Masuk</div>
           <div className="text-2xl font-black text-slate-900 mt-1">
@@ -3050,16 +3147,28 @@ function ReportsModule({ events, showToast }) {
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <div className="text-xs font-semibold text-slate-500">Total Porsi / Peserta</div>
+          <div className="text-xs font-semibold text-slate-500">Total Peserta Terdaftar</div>
           <div className="text-2xl font-black text-teal-700 mt-1">
             {loadingStats ? '...' : stats.totalTickets}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Termasuk anggota keluarga/rombongan</div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            {loadingStats ? '...' : `Umum: ${stats.umum} • Remaja: ${stats.remaja} • Kids: ${stats.sweetyKids}`}
+          </div>
+        </div>
+
+        <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-300 shadow-sm">
+          <div className="text-xs font-bold text-emerald-900">🍱 Total Porsi Konsumsi</div>
+          <div className="text-2xl font-black text-emerald-800 mt-1">
+            {loadingStats ? '...' : `${mealTotal} Porsi`}
+          </div>
+          <div className="text-[11px] text-emerald-700 mt-0.5">
+            {loadingStats ? '...' : `Umum (${stats.umum}) + Remaja (${stats.remaja})`}
+          </div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <div className="text-xs font-semibold text-slate-500">Sudah Check-In (Hadir)</div>
-          <div className="text-2xl font-black text-emerald-700 mt-1">
+          <div className="text-2xl font-black text-slate-900 mt-1">
             {loadingStats ? '...' : `${stats.totalCheckedIn} (${attendancePct}%)`}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Terverifikasi di pintu masuk</div>
@@ -3072,9 +3181,9 @@ function ReportsModule({ events, showToast }) {
             <h4 className="font-bold text-sm text-slate-900">Unduh Rekap Peserta (.xlsx)</h4>
             <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
               File Excel otomatis memuat kolom: <strong>Kode Tiket</strong>, <strong>Nama Peserta</strong>,{' '}
-              <strong>Status Peserta</strong> (Utama / Rombongan), <strong>No. WhatsApp</strong>, <strong>Email</strong>,{' '}
-              <strong>Status Kehadiran</strong>, <strong>Waktu Check-In</strong>, serta semua kolom{' '}
-              <strong>Pertanyaan Kustom</strong> (seperti Asal Ibadah &amp; Jam Kebaktian).
+              <strong>Kategori Peserta</strong> (Umum / Remaja / Sweety Kids), <strong>Jatah Konsumsi</strong> (Ya / Tidak),{' '}
+              <strong>Status Peserta</strong>, <strong>No. WhatsApp</strong>, <strong>Status Kehadiran</strong>, serta semua kolom{' '}
+              <strong>Pertanyaan Kustom</strong>.
             </p>
           </div>
 
