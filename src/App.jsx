@@ -47,6 +47,12 @@ const PAGE_BG_COLORS = [
 const HOURS_LIST = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES_LIST = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
+function formatDateDDMMYYYY(dateStr) {
+  if (!dateStr) return '';
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : dateStr;
+}
+
 function parseSingleSlot(str) {
   const defaultVal = { startHour: '07', startMin: '30', endHour: '09', endMin: '30' };
   if (!str) return defaultVal;
@@ -788,7 +794,7 @@ function DashboardModule({ events, contacts, registrations, setActiveTab, curren
                         <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-100 text-teal-800">{evt.category}</span>
                       </div>
                       <p className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
-                        <span>📅 {evt.date}</span>
+                        <span>📅 {formatDateDDMMYYYY(evt.date)}</span>
                         <span>📍 {evt.venue}</span>
                       </p>
                     </div>
@@ -1347,7 +1353,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                      <div>📅 <strong>Tanggal:</strong> {evt.date}</div>
+                      <div>📅 <strong>Tanggal:</strong> {formatDateDDMMYYYY(evt.date)}</div>
                       <div>
                         {(() => {
                           const slots = (evt.time || '')
