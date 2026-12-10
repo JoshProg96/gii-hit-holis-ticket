@@ -578,7 +578,7 @@ export default function App() {
               <SidebarItem id="whatsapp" icon={<MessageSquare size={18} />} label="Integrasi WhatsApp" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
 
               <div className="px-3 py-1 mt-4 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Sistem &amp; Pengaturan</div>
-              <SidebarItem id="reports" icon={<BarChart3 size={18} />} label="Laporan & Export" active={activeTab} setActive={setActiveTab} statusTag="ONGOING" closeMobile={() => setMobileMenuOpen(false)} />
+              <SidebarItem id="reports" icon={<BarChart3 size={18} />} label="Laporan & Export" active={activeTab} setActive={setActiveTab} statusTag="READY" closeMobile={() => setMobileMenuOpen(false)} />
               <SidebarItem id="roles" icon={<Shield size={18} />} label="Pengguna & Akses" active={activeTab} setActive={setActiveTab} closeMobile={() => setMobileMenuOpen(false)} />
             </>
           )}
@@ -696,7 +696,7 @@ export default function App() {
           {activeTab === 'engagement' && <EngagementModule />}
           {activeTab === 'email' && <EmailModule />}
           {activeTab === 'whatsapp' && <WhatsAppModule showToast={showToast} setActiveTab={setActiveTab} />}
-          {activeTab === 'reports' && <ReportsModule />}
+          {activeTab === 'reports' && <ReportsModule events={events} showToast={showToast} />}
           
           {activeTab === 'roles' && (
             currentRole === 'SUPER_ADMIN' ? (
@@ -2842,6 +2842,258 @@ function RolesModule({ currentRole, setCurrentRole, showToast }) {
 }
 
 // ==========================================
+// MODULE: LAPORAN & EXPORT EXCEL (.XLSX)
+// ==========================================
+function ReportsModule({ events, showToast }) {
+  const [selectedEventId, setSelectedEventId] = useState('ALL');
+  const [exporting, setExporting] = useState(false);
+  const [stats, setStats] = useState({ totalReg: 0, totalTickets: 0, totalCheckedIn: 0 });
+  const [loadingStats, setLoadingStats] = useState(true);
+
+  const loadSummaryStats = async (evtId) => {
+    setLoadingStats(true);
+    let query = supabase
+      .from('registrations')
+      .select('id, event_id, registration_members(id, checked_in)')
+      .limit(5000);
+
+    if (evtId !== 'ALL') {
+      query = query.eq('event_id', evtId);
+    }
+
+    const { data } = await query;
+    if (data) {
+      const totalReg = data.length;
+      let totalTickets = 0;
+      let totalCheckedIn = 0;
+      data.forEach((r) => {
+        const mems = r.registration_members || [];
+        totalTickets += mems.length;
+        totalCheckedIn += mems.filter((m) => m.checked_in).length;
+      });
+      setStats({ totalReg, totalTickets, totalCheckedIn });
+    }
+    setLoadingStats(false);
+  };
+
+  useEffect(() => {
+    loadSummaryStats(selectedEventId);
+  }, [selectedEventId]);
+
+  const ensureXlsxLibrary = () =>
+    new Promise((resolve, reject) => {
+      if (window.XLSX) return resolve(window.XLSX);
+      const script = document.createElement('script');
+      script.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+      script.async = true;
+      script.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error('Gagal inisialisasi XLSX')));
+      script.onerror = () => reject(new Error('Gagal mengunduh library Excel dari CDN.'));
+      document.body.appendChild(script);
+    });
+
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      const XLSX = await ensureXlsxLibrary();
+
+      let query = supabase
+        .from('registrations')
+        .select('*, events(name, date, venue), registration_members(*), registration_answers(*, event_form_fields(label))')
+        .order('created_at', { ascending: true })
+        .limit(5000);
+
+      if (selectedEventId !== 'ALL') {
+        query = query.eq('event_id', selectedEventId);
+      }
+
+      const { data: regList, error } = await query;
+      if (error) throw error;
+
+      if (!regList || regList.length === 0) {
+        if (showToast) showToast('Belum ada data pendaftar untuk di-export.', 'error');
+        setExporting(false);
+        return;
+      }
+
+      const customLabels = [];
+      regList.forEach((reg) => {
+        (reg.registration_answers || []).forEach((ans) => {
+          const lbl = ans.event_form_fields?.label;
+          if (lbl && !customLabels.includes(lbl)) {
+            customLabels.push(lbl);
+          }
+        });
+      });
+
+      const rows = [];
+      let rowNum = 1;
+
+      regList.forEach((reg) => {
+        const answerMap = {};
+        (reg.registration_answers || []).forEach((ans) => {
+          const lbl = ans.event_form_fields?.label;
+          if (lbl) answerMap[lbl] = ans.answer_value || '-';
+        });
+
+        const members = reg.registration_members || [];
+        const createdTime = reg.created_at
+          ? new Date(reg.created_at).toLocaleString('id-ID', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : '-';
+
+        members.forEach((mem, mIdx) => {
+          const baseRow = {
+            'No': rowNum++,
+            'ID Pendaftaran': reg.id,
+            'Kode Tiket': mem.ticket_id,
+            'Nama Acara': reg.events?.name || '-',
+            'Tanggal Acara': formatDateDDMMYYYY(reg.events?.date) || '-',
+            'Nama Peserta': mem.name,
+            'Status Peserta': mIdx === 0 ? 'Pendaftar Utama' : 'Anggota Rombongan',
+            'Pendaftar Utama': reg.name,
+            'No. WhatsApp': reg.whatsapp ? `'${reg.whatsapp}` : '-',
+            'Email': reg.email || '-',
+            'Status Kehadiran': mem.checked_in ? 'Hadir' : 'Belum Hadir',
+            'Waktu Check-In': mem.check_in_time || '-',
+            'Waktu Daftar': createdTime,
+          };
+
+          customLabels.forEach((lbl) => {
+            baseRow[lbl] = answerMap[lbl] || '-';
+          });
+
+          rows.push(baseRow);
+        });
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+
+      const colKeys = Object.keys(rows[0] || {});
+      worksheet['!cols'] = colKeys.map((key) => {
+        const maxLen = Math.max(
+          key.length,
+          ...rows.map((r) => String(r[key] || '').length)
+        );
+        return { wch: Math.min(Math.max(maxLen + 3, 12), 42) };
+      });
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Pendaftar');
+
+      const selectedEvtObj = events.find((e) => e.id === selectedEventId);
+      const safeName = selectedEvtObj
+        ? selectedEvtObj.name.replace(/[^a-zA-Z0-9]/g, '_').slice(0, 30)
+        : 'Semua_Acara';
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      XLSX.writeFile(workbook, `Laporan_Peserta_${safeName}_${todayStr}.xlsx`);
+      if (showToast) showToast(`Berhasil mengunduh ${rows.length} baris data peserta ke Excel!`);
+    } catch (err) {
+      console.error('Export Excel error:', err);
+      if (showToast) showToast(`Gagal export Excel: ${err.message}`, 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const attendancePct = stats.totalTickets > 0
+    ? Math.round((stats.totalCheckedIn / stats.totalTickets) * 100)
+    : 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="font-bold text-base text-slate-900">Laporan &amp; Export Data Excel (.xlsx)</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Unduh rekap lengkap pendaftar, anggota rombongan, jawaban form kustom, dan status kehadiran
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedEventId}
+            onChange={(e) => setSelectedEventId(e.target.value)}
+            className="p-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800"
+          >
+            <option value="ALL">Semua Acara</option>
+            {events.map((evt) => (
+              <option key={evt.id} value={evt.id}>
+                {evt.name}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => loadSummaryStats(selectedEventId)}
+            className="p-2.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 text-xs font-semibold"
+            title="Refresh Statistik"
+          >
+            <RefreshCw size={15} className={loadingStats ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-xs font-semibold text-slate-500">Total Formulir Masuk</div>
+          <div className="text-2xl font-black text-slate-900 mt-1">
+            {loadingStats ? '...' : stats.totalReg}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Pendaftar utama (PIC)</div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-xs font-semibold text-slate-500">Total Porsi / Peserta</div>
+          <div className="text-2xl font-black text-teal-700 mt-1">
+            {loadingStats ? '...' : stats.totalTickets}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Termasuk anggota keluarga/rombongan</div>
+        </div>
+
+        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div className="text-xs font-semibold text-slate-500">Sudah Check-In (Hadir)</div>
+          <div className="text-2xl font-black text-emerald-700 mt-1">
+            {loadingStats ? '...' : `${stats.totalCheckedIn} (${attendancePct}%)`}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">Terverifikasi di pintu masuk</div>
+        </div>
+      </div>
+
+      <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h4 className="font-bold text-sm text-slate-900">Unduh Rekap Peserta (.xlsx)</h4>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+              File Excel otomatis memuat kolom: <strong>Kode Tiket</strong>, <strong>Nama Peserta</strong>,{' '}
+              <strong>Status Peserta</strong> (Utama / Rombongan), <strong>No. WhatsApp</strong>, <strong>Email</strong>,{' '}
+              <strong>Status Kehadiran</strong>, <strong>Waktu Check-In</strong>, serta semua kolom{' '}
+              <strong>Pertanyaan Kustom</strong> (seperti Asal Ibadah &amp; Jam Kebaktian).
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={exporting || loadingStats}
+            onClick={handleExportExcel}
+            className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 shrink-0 transition disabled:opacity-50"
+          >
+            <Download size={16} />
+            {exporting ? 'Menyiapkan File Excel...' : 'Download Excel (.xlsx)'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ==========================================
 // ONGOING MODULE PLACEHOLDERS
 // ==========================================
 function OngoingModuleTitle({ title }) {
@@ -2860,4 +3112,3 @@ function OngoingModuleTitle({ title }) {
 
 function GiftCardsModule() { return <OngoingModuleTitle title="Digital Gift Cards" />; }
 function EngagementModule() { return <OngoingModuleTitle title="Engagement Center" />; }
-function ReportsModule() { return <OngoingModuleTitle title="Laporan & Export Data" />; }
