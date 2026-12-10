@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, MapPin, Ticket, CheckCircle2, Download, AlertCircle, ArrowLeft } from 'lucide-react';
 import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
+function formatDateDDMMYYYY(dateStr) {
+  if (!dateStr) return '';
+  const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}-${match[2]}-${match[1]}` : dateStr;
+}
+
 export function formatWaPhone(phone) {
   if (!phone) return '';
   let cleaned = String(phone).replace(/\D/g, '');
@@ -97,7 +103,7 @@ export default function PublicTicketPage({ regId, supabase }) {
 
   const tickets = registration.registration_members || [];
   const eventName = registration.events?.name || 'Acara GII Holis';
-  const eventDate = registration.events?.date || '-';
+  const eventDate = formatDateDDMMYYYY(registration.events?.date) || '-';
   const eventVenue = registration.events?.venue || 'GII Holis Bandung';
 
   const handleDownloadOne = async (t, idx) => {
