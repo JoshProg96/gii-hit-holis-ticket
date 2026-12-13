@@ -343,10 +343,20 @@ export default function App() {
 
   const fetchRealEvents = async () => {
     setLoadingEvents(true);
-    const { data, error } = await supabase
-      .from('events')
-      .select('*')
-      .order('created_at', { ascending: false });
+    const [{ data, error }, { data: regCountsData }] = await Promise.all([
+      supabase.from('events').select('*').order('created_at', { ascending: false }),
+      supabase.from('registrations').select('event_id, registration_members(id, checked_in)').limit(5000),
+    ]);
+
+    const realRegisteredByEvent = {};
+    const realCheckedInByEvent = {};
+
+    (regCountsData || []).forEach((reg) => {
+      const mems = reg.registration_members || [];
+      realRegisteredByEvent[reg.event_id] = (realRegisteredByEvent[reg.event_id] || 0) + mems.length;
+      realCheckedInByEvent[reg.event_id] =
+        (realCheckedInByEvent[reg.event_id] || 0) + mems.filter((m) => m.checked_in).length;
+    });
 
     if (error) {
       console.error('Error fetching events:', error);
@@ -359,8 +369,8 @@ export default function App() {
         time: e.time,
         venue: e.venue,
         capacity: e.capacity,
-        registered: e.registered || 0,
-        checkedIn: e.checked_in || 0,
+        registered: realRegisteredByEvent[e.id] ?? (e.registered || 0),
+        checkedIn: realCheckedInByEvent[e.id] ?? (e.checked_in || 0),
         status: e.status,
         allow_family: e.allow_family ?? true,
         enable_qr: e.enable_qr ?? true,
