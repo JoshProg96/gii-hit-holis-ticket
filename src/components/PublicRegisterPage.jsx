@@ -388,18 +388,46 @@ export default function PublicRegisterPage({
     const fullFormattedPhone = `+62${formData.whatsapp}`;
     const cleanInputName = formData.name.trim();
 
-    const { data: duplicateCheck } = await supabase
-      .from('registrations')
-      .select('id, name, whatsapp')
-      .eq('event_id', eventId)
-      .eq('whatsapp', fullFormattedPhone)
-      .ilike('name', cleanInputName)
-      .maybeSingle();
+    // 1. Cek nama kembar/duplikat di dalam 1 rombongan (antara PIC dan Anggota Tambahan)
+    const allGroupNames = [
+      cleanInputName,
+      ...validExtraMembers.map((m) => m.name.trim()),
+    ];
+    const seenNames = new Set();
+    for (const personName of allGroupNames) {
+      const normalized = personName.toLowerCase().replace(/\s+/g, ' ');
+      if (seenNames.has(normalized)) {
+        alert(
+          `⚠️ Nama Peserta Tidak Boleh Kembar:\n\nNama "${personName}" tertulis lebih dari satu kali dalam pendaftaran ini.\n\nMohon isi nama lengkap masing-masing anggota keluarga yang berbeda (tidak boleh mengulang nama Pendaftar Utama).`
+        );
+        setSubmitting(false);
+        return;
+      }
+      seenNames.add(normalized);
+    }
 
-    if (duplicateCheck) {
-      alert(`⚠️ Pendaftaran Ditolak:\n\nNama "${cleanInputName}" dengan Nomor WhatsApp (${fullFormattedPhone}) sudah pernah terdaftar pada acara ini.`);
-      setSubmitting(false);
-      return;
+    // 2. Cek apakah salah satu nama di rombongan sudah pernah terdaftar di acara ini
+    const { data: existingMembers } = await supabase
+      .from('registration_members')
+      .select('name, registrations!inner(event_id)')
+      .eq('registrations.event_id', eventId)
+      .limit(5000);
+
+    if (existingMembers && existingMembers.length > 0) {
+      const existingSet = new Set(
+        existingMembers.map((m) => String(m.name || '').trim().toLowerCase().replace(/\s+/g, ' '))
+      );
+      const duplicateInEvent = allGroupNames.find((n) =>
+        existingSet.has(n.toLowerCase().replace(/\s+/g, ' '))
+      );
+
+      if (duplicateInEvent) {
+        alert(
+          `⚠️ Pendaftaran Ditolak (Nama Sudah Terdaftar):\n\nPeserta atas nama "${duplicateInEvent}" sudah tercatat terdaftar pada acara ini.\n\nJika ada jemaat lain dengan nama persis sama, mohon tambahkan nama belakang/marga atau inisial pembeda.`
+        );
+        setSubmitting(false);
+        return;
+      }
     }
 
     const regId = `REG-${Date.now()}`;
