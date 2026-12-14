@@ -1364,7 +1364,7 @@ export default function PublicRegisterPage({
                     2. Anggota Tambahan yang Diikutkan
                   </h4>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Pendaftar Utama otomatis terhitung mendapat 1 Tiket.
+                    Pendaftar Utama sudah otomatis terhitung. <strong>Jangan tulis ulang nama Pendaftar Utama</strong> — hanya isi nama anggota keluarga/rombongan lainnya.
                   </p>
                 </div>
 
