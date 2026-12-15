@@ -2167,6 +2167,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
   const [registrations, setRegistrations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedEventId, setSelectedEventId] = useState('ALL');
+  const [sessionFilter, setSessionFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
 
   const [activeQrModal, setActiveQrModal] = useState(null);
@@ -2241,12 +2242,55 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     setProcessingId(null);
   };
 
+  // Deteksi pilihan Jam Kebaktian (KU 1 vs KU 2) dari jawaban form kustom
+  const getRegSession = (reg) => {
+    const answers = reg.registration_answers || [];
+    const timeAns = answers.find((a) => {
+      const label = String(a.event_form_fields?.label || '').toLowerCase();
+      const val = String(a.answer_value || '').toLowerCase();
+      return label.includes('jam kebaktian') || val.includes('07.30') || val.includes('10.30');
+    });
+    const valStr = String(timeAns?.answer_value || '');
+    if (valStr.includes('07.30') || /ku\s*1/i.test(valStr)) return 'KU 1';
+    if (valStr.includes('10.30') || /ku\s*2/i.test(valStr)) return 'KU 2';
+    return 'Lainnya';
+  };
+
   const eventFilteredRegs = registrations.filter(
     (reg) => selectedEventId === 'ALL' || reg.event_id === selectedEventId
   );
 
-  // Hitung rincian kategori & jatah konsumsi (Umum + Remaja) sesuai acara yang dipilih
-  const categorySummary = eventFilteredRegs.reduce(
+  // Hitung rincian per sesi KU 1 & KU 2 (Umum, Remaja, Sweety Kids, Porsi Konsumsi)
+  const sessionBreakdown = {
+    'KU 1': { total: 0, umum: 0, remaja: 0, kids: 0, meal: 0 },
+    'KU 2': { total: 0, umum: 0, remaja: 0, kids: 0, meal: 0 },
+  };
+
+  eventFilteredRegs.forEach((reg) => {
+    const ses = getRegSession(reg);
+    if (!sessionBreakdown[ses]) return;
+    (reg.registration_members || []).forEach((mem) => {
+      const cat = (mem.category || 'Umum').trim();
+      sessionBreakdown[ses].total += 1;
+      if (cat === 'Remaja') {
+        sessionBreakdown[ses].remaja += 1;
+        sessionBreakdown[ses].meal += 1;
+      } else if (cat === 'Sweety Kids') {
+        sessionBreakdown[ses].kids += 1;
+      } else {
+        sessionBreakdown[ses].umum += 1;
+        sessionBreakdown[ses].meal += 1;
+      }
+    });
+  });
+
+  // Filter berdasarkan kartu KU 1 / KU 2 yang diklik (jika aktif)
+  const sessionFilteredRegs = eventFilteredRegs.filter(
+    (reg) => sessionFilter === 'ALL' || getRegSession(reg) === sessionFilter
+  );
+
+  // Hitung rincian kategori & jatah konsumsi sesuai filter acara + sesi yang aktif
+  const categorySummary = sessionFilteredRegs.reduce(
     (acc, reg) => {
       (reg.registration_members || []).forEach((mem) => {
         const cat = (mem.category || 'Umum').trim();
@@ -2260,7 +2304,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
   );
   const totalMealPortions = categorySummary.umum + categorySummary.remaja;
 
-  const filteredRegs = eventFilteredRegs.filter((reg) => {
+  const filteredRegs = sessionFilteredRegs.filter((reg) => {
     const matchSearch =
       reg.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       reg.whatsapp.includes(searchQuery) ||
@@ -2293,34 +2337,99 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
             ))}
           </select>
 
+          <select 
+            value={sessionFilter} 
+            onChange={e => setSessionFilter(e.target.value)}
+            className="p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs font-semibold"
+          >
+            <option value="ALL">Semua Jam Kebaktian</option>
+            <option value="KU 1">KU 1 (07.30 WIB)</option>
+            <option value="KU 2">KU 2 (10.30 WIB)</option>
+          </select>
+
           <button onClick={fetchRegistrations} className="p-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 text-xs font-semibold flex items-center gap-1">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh Data
           </button>
         </div>
       </div>
 
+      {/* Breakdown Per Jam Kebaktian (KU 1 vs KU 2) — Klik kartu untuk filter daftar */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {[
+          { key: 'KU 1', label: 'KU 1 (Jam 07.30 WIB)', badgeStyle: 'bg-sky-50 text-sky-700 border-sky-200' },
+          { key: 'KU 2', label: 'KU 2 (Jam 10.30 WIB)', badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+        ].map((ses) => {
+          const stat = sessionBreakdown[ses.key];
+          const isActive = sessionFilter === ses.key;
+          return (
+            <div
+              key={ses.key}
+              onClick={() => setSessionFilter(isActive ? 'ALL' : ses.key)}
+              className={`bg-white p-4 rounded-xl border cursor-pointer transition shadow-sm ${
+                isActive ? 'border-teal-600 ring-2 ring-teal-500/20' : 'border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${ses.badgeStyle}`}>
+                  ⏰ {ses.label}
+                </span>
+                <span className="text-[11px] font-semibold text-teal-700">
+                  {isActive ? '✓ Sedang Difilter (Klik untuk Semua)' : 'Klik untuk filter'}
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between mt-2.5">
+                <div>
+                  <span className="text-2xl font-black text-slate-900">{stat.total}</span>
+                  <span className="text-xs text-slate-500 ml-1.5 font-medium">peserta</span>
+                </div>
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                  🍱 {stat.meal} porsi konsumsi
+                </span>
+              </div>
+
+              <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-3 text-[11px] text-slate-600 font-medium">
+                <span>Umum: <strong className="text-slate-900">{stat.umum}</strong></span>
+                <span>•</span>
+                <span>Remaja: <strong className="text-slate-900">{stat.remaja}</strong></span>
+                <span>•</span>
+                <span>Sweety Kids: <strong className="text-slate-900">{stat.kids}</strong></span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {/* Ringkasan Kategori Peserta & Jatah Konsumsi (Khusus Admin) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
-          <div className="text-[11px] font-semibold text-slate-500">Kategori: Umum</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            Kategori: Umum {sessionFilter !== 'ALL' && `(${sessionFilter})`}
+          </div>
           <div className="text-xl font-black text-slate-900 mt-0.5">{categorySummary.umum} <span className="text-xs font-normal text-slate-400">orang</span></div>
           <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Dapat konsumsi</div>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-indigo-200/80 shadow-sm">
-          <div className="text-[11px] font-semibold text-indigo-700">Kategori: Remaja</div>
+          <div className="text-[11px] font-semibold text-indigo-700">
+            Kategori: Remaja {sessionFilter !== 'ALL' && `(${sessionFilter})`}
+          </div>
           <div className="text-xl font-black text-indigo-900 mt-0.5">{categorySummary.remaja} <span className="text-xs font-normal text-indigo-400">orang</span></div>
           <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Dapat konsumsi</div>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-amber-200/80 shadow-sm">
-          <div className="text-[11px] font-semibold text-amber-700">Kategori: Sweety Kids</div>
+          <div className="text-[11px] font-semibold text-amber-700">
+            Kategori: Sweety Kids {sessionFilter !== 'ALL' && `(${sessionFilter})`}
+          </div>
           <div className="text-xl font-black text-amber-900 mt-0.5">{categorySummary.sweetyKids} <span className="text-xs font-normal text-amber-500">anak</span></div>
           <div className="text-[10px] text-slate-500 font-medium mt-0.5">— Tidak dihitung konsumsi</div>
         </div>
 
         <div className="bg-emerald-50 p-3.5 rounded-xl border border-emerald-300 shadow-sm">
-          <div className="text-[11px] font-bold text-emerald-900">🍱 Total Porsi Konsumsi</div>
+          <div className="text-[11px] font-bold text-emerald-900">
+            🍱 Total Porsi Konsumsi {sessionFilter !== 'ALL' && `(${sessionFilter})`}
+          </div>
           <div className="text-xl font-black text-emerald-800 mt-0.5">{totalMealPortions} <span className="text-xs font-semibold text-emerald-700">porsi</span></div>
           <div className="text-[10px] text-emerald-700 mt-0.5">Umum ({categorySummary.umum}) + Remaja ({categorySummary.remaja})</div>
         </div>
