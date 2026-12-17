@@ -2173,6 +2173,11 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
   const [activeQrModal, setActiveQrModal] = useState(null);
   const [processingId, setProcessingId] = useState(null);
 
+  // State untuk Modal Edit Pendaftaran & Anggota Rombongan
+  const [editingReg, setEditingReg] = useState(null);
+  const [removedMemberIds, setRemovedMemberIds] = useState([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+
   const fetchRegistrations = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -2193,6 +2198,169 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
   useEffect(() => {
     fetchRegistrations();
   }, []);
+
+  // Buka Modal Edit untuk 1 Pendaftaran
+  const handleOpenEditReg = (reg) => {
+    const sortedMembers = [...(reg.registration_members || [])].sort((a, b) =>
+      String(a.id).localeCompare(String(b.id))
+    );
+    setEditingReg({
+      id: reg.id,
+      event_id: reg.event_id,
+      eventName: reg.events?.name || 'Event GII Holis',
+      whatsapp: reg.whatsapp || '',
+      email: reg.email || '',
+      members: sortedMembers.map((m) => ({
+        id: m.id,
+        ticket_id: m.ticket_id,
+        name: m.name || '',
+        category: m.category || 'Umum',
+        checked_in: Boolean(m.checked_in),
+        isNew: false,
+      })),
+    });
+    setRemovedMemberIds([]);
+  };
+
+  const handleEditMemberField = (idx, field, value) => {
+    setEditingReg((prev) => {
+      const updated = prev.members.map((m, i) => (i === idx ? { ...m, [field]: value } : m));
+      return { ...prev, members: updated };
+    });
+  };
+
+  const handleAddEditMember = () => {
+    setEditingReg((prev) => ({
+      ...prev,
+      members: [
+        ...prev.members,
+        {
+          id: `MEM-${Date.now()}-${prev.members.length}`,
+          ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
+          name: '',
+          category: 'Umum',
+          checked_in: false,
+          isNew: true,
+        },
+      ],
+    }));
+  };
+
+  const handleRemoveEditMember = (idx) => {
+    if (!editingReg || editingReg.members.length <= 1) {
+      if (showToast) showToast('Minimal harus ada 1 peserta dalam pendaftaran.', 'error');
+      return;
+    }
+    const target = editingReg.members[idx];
+    if (!target.isNew) {
+      setRemovedMemberIds((prev) => [...prev, target.id]);
+    }
+    setEditingReg((prev) => ({
+      ...prev,
+      members: prev.members.filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleSaveEditReg = async (e) => {
+    e.preventDefault();
+    if (!editingReg) return;
+
+    const cleanMembers = editingReg.members.map((m) => ({
+      ...m,
+      name: m.name.trim(),
+    }));
+
+    if (cleanMembers.some((m) => !m.name)) {
+      if (showToast) showToast('Semua kolom nama peserta wajib diisi.', 'error');
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const picName = cleanMembers[0].name;
+
+      // 1. Update data utama di tabel registrations
+      const { error: regErr } = await supabase
+        .from('registrations')
+        .update({
+          name: picName,
+          whatsapp: editingReg.whatsapp.trim(),
+          email: editingReg.email.trim(),
+        })
+        .eq('id', editingReg.id);
+
+      if (regErr) throw regErr;
+
+      // 2. Hapus anggota yang dihapus dari daftar
+      if (removedMemberIds.length > 0) {
+        const { error: delErr } = await supabase
+          .from('registration_members')
+          .delete()
+          .in('id', removedMemberIds);
+        if (delErr) throw delErr;
+      }
+
+      // 3. Update anggota lama
+      const existingMems = cleanMembers.filter((m) => !m.isNew);
+      for (const mem of existingMems) {
+        const { error: updErr } = await supabase
+          .from('registration_members')
+          .update({ name: mem.name, category: mem.category })
+          .eq('id', mem.id);
+        if (updErr) throw updErr;
+      }
+
+      // 4. Insert anggota baru (jika ditambah admin)
+      const newMems = cleanMembers.filter((m) => m.isNew);
+      if (newMems.length > 0) {
+        const { error: insErr } = await supabase
+          .from('registration_members')
+          .insert(
+            newMems.map((m) => ({
+              id: m.id,
+              registration_id: editingReg.id,
+              ticket_id: m.ticket_id,
+              name: m.name,
+              category: m.category,
+            }))
+          );
+        if (insErr) throw insErr;
+      }
+
+      // 5. Sinkronkan ulang counter events.registered & checked_in
+      if (editingReg.event_id) {
+        const { data: allEvtRegs } = await supabase
+          .from('registrations')
+          .select('registration_members(id, checked_in)')
+          .eq('event_id', editingReg.event_id)
+          .limit(5000);
+
+        if (allEvtRegs) {
+          let totalRegCount = 0;
+          let totalCheckedCount = 0;
+          allEvtRegs.forEach((r) => {
+            const list = r.registration_members || [];
+            totalRegCount += list.length;
+            totalCheckedCount += list.filter((x) => x.checked_in).length;
+          });
+          await supabase
+            .from('events')
+            .update({ registered: totalRegCount, checked_in: totalCheckedCount })
+            .eq('id', editingReg.event_id);
+        }
+      }
+
+      if (showToast) showToast(`Data pendaftaran "${picName}" berhasil diperbarui!`);
+      setEditingReg(null);
+      setRemovedMemberIds([]);
+      await fetchRegistrations();
+      if (onRefreshAll) onRefreshAll();
+    } catch (err) {
+      if (showToast) showToast(`Gagal menyimpan perubahan: ${err.message}`, 'error');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleManualCheckIn = async (member, eventId) => {
     if (processingId) return;
@@ -2242,7 +2410,6 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     setProcessingId(null);
   };
 
-  // Deteksi pilihan Jam Kebaktian (KU 1 vs KU 2) dari jawaban form kustom
   const getRegSession = (reg) => {
     const answers = reg.registration_answers || [];
     const timeAns = answers.find((a) => {
@@ -2260,7 +2427,6 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     (reg) => selectedEventId === 'ALL' || reg.event_id === selectedEventId
   );
 
-  // Hitung rincian per sesi KU 1 & KU 2 (Umum, Remaja, Sweety Kids, Porsi Konsumsi)
   const sessionBreakdown = {
     'KU 1': { total: 0, umum: 0, remaja: 0, kids: 0, meal: 0 },
     'KU 2': { total: 0, umum: 0, remaja: 0, kids: 0, meal: 0 },
@@ -2284,12 +2450,10 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
     });
   });
 
-  // Filter berdasarkan kartu KU 1 / KU 2 yang diklik (jika aktif)
   const sessionFilteredRegs = eventFilteredRegs.filter(
     (reg) => sessionFilter === 'ALL' || getRegSession(reg) === sessionFilter
   );
 
-  // Hitung rincian kategori & jatah konsumsi sesuai filter acara + sesi yang aktif
   const categorySummary = sessionFilteredRegs.reduce(
     (acc, reg) => {
       (reg.registration_members || []).forEach((mem) => {
@@ -2353,7 +2517,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
         </div>
       </div>
 
-      {/* Breakdown Per Jam Kebaktian (KU 1 vs KU 2) — Klik kartu untuk filter daftar */}
+      {/* Breakdown Per Jam Kebaktian (KU 1 vs KU 2) */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {[
           { key: 'KU 1', label: 'KU 1 (Jam 07.30 WIB)', badgeStyle: 'bg-sky-50 text-sky-700 border-sky-200' },
@@ -2400,7 +2564,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
         })}
       </div>
 
-      {/* Ringkasan Kategori Peserta & Jatah Konsumsi (Khusus Admin) */}
+      {/* Ringkasan Kategori Peserta & Jatah Konsumsi */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
           <div className="text-[11px] font-semibold text-slate-500">
@@ -2468,7 +2632,7 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
               <div key={reg.id} className="bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-sm text-slate-900">{reg.name}</span>
                       <span className="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-2 py-0.5 rounded-full font-semibold">
                         Pendaftar Utama
@@ -2501,23 +2665,35 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
                       {reg.events?.name || 'Event GII Holis'}
                     </span>
                     <p className="text-[10px] text-slate-400">ID: {reg.id}</p>
-                    {hasQr && (
-                      <a
-                        href={buildAdminToUserWaLink({
-                          regId: reg.id,
-                          eventName: reg.events?.name || 'Event GII Holis',
-                          picName: reg.name,
-                          userPhone: reg.whatsapp,
-                          totalTickets: reg.registration_members?.length || 1,
-                        })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
-                        title="Kirim Link E-Tiket ke WA Jemaat"
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditReg(reg)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] transition"
+                        title="Edit Nama, Kategori, atau Tambah/Hapus Anggota Rombongan"
                       >
-                        <MessageSquare size={12} /> Kirim WA
-                      </a>
-                    )}
+                        <Edit size={12} /> Edit Peserta
+                      </button>
+
+                      {hasQr && (
+                        <a
+                          href={buildAdminToUserWaLink({
+                            regId: reg.id,
+                            eventName: reg.events?.name || 'Event GII Holis',
+                            picName: reg.name,
+                            userPhone: reg.whatsapp,
+                            totalTickets: reg.registration_members?.length || 1,
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition"
+                          title="Kirim Link E-Tiket ke WA Jemaat"
+                        >
+                          <MessageSquare size={12} /> Kirim WA
+                        </a>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2575,6 +2751,128 @@ function RegistrationsModule({ events, showToast, onRefreshAll }) {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* MODAL EDIT PENDAFTAR & ANGGOTA ROMBONGAN */}
+      {editingReg && (
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden border border-slate-200 my-8 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 bg-slate-900 text-white flex justify-between items-center shrink-0">
+              <div>
+                <h3 className="font-bold text-sm">Edit Data Peserta &amp; Rombongan</h3>
+                <p className="text-[11px] text-slate-400">{editingReg.eventName} • {editingReg.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingReg(null)}
+                className="text-slate-400 hover:text-white font-bold p-1"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditReg} className="p-5 space-y-4 text-xs overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">No. WhatsApp PIC</label>
+                  <input
+                    type="text"
+                    value={editingReg.whatsapp}
+                    onChange={(e) => setEditingReg({ ...editingReg, whatsapp: e.target.value })}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Email (Opsional)</label>
+                  <input
+                    type="email"
+                    value={editingReg.email}
+                    onChange={(e) => setEditingReg({ ...editingReg, email: e.target.value })}
+                    className="w-full p-2.5 bg-white border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800">
+                    Daftar Peserta ({editingReg.members.length} Orang)
+                  </label>
+                  <span className="text-[10px] text-slate-500">Baris #1 = Pendaftar Utama (PIC)</span>
+                </div>
+
+                {editingReg.members.map((mem, idx) => (
+                  <div
+                    key={mem.id}
+                    className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center gap-2"
+                  >
+                    <div className="flex items-center gap-2 flex-1">
+                      <span className="px-2 py-1 rounded bg-teal-700 text-white font-bold text-[10px] shrink-0">
+                        {idx === 0 ? 'PIC' : `#${idx + 1}`}
+                      </span>
+                      <input
+                        required
+                        type="text"
+                        value={mem.name}
+                        onChange={(e) => handleEditMemberField(idx, 'name', e.target.value)}
+                        placeholder="Nama lengkap peserta..."
+                        className="flex-1 p-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-900"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={mem.category}
+                        onChange={(e) => handleEditMemberField(idx, 'category', e.target.value)}
+                        className="p-2 bg-white border border-slate-300 rounded-lg font-semibold text-slate-800"
+                      >
+                        <option value="Umum">Umum</option>
+                        <option value="Remaja">Remaja</option>
+                        <option value="Sweety Kids">Sweety Kids</option>
+                      </select>
+
+                      {editingReg.members.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveEditMember(idx)}
+                          className="p-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold border border-rose-200"
+                          title="Hapus Peserta Ini"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                <button
+                  type="button"
+                  onClick={handleAddEditMember}
+                  className="w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-teal-500 bg-teal-50/70 hover:bg-teal-100 text-teal-800 font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <UserPlus size={15} /> + Tambah Anggota Keluarga (Terbitkan Tiket Baru)
+                </button>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingReg(null)}
+                  className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-600 font-semibold"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold shadow disabled:opacity-50"
+                >
+                  {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
