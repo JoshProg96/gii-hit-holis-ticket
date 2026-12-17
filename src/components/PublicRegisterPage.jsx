@@ -427,24 +427,28 @@ export default function PublicRegisterPage({
       seenNames.add(normalized);
     }
 
-    // 3. Cek apakah salah satu nama di rombongan sudah pernah terdaftar di acara ini
+    // 3. Cek duplikat berdasarkan KOMBINASI Nama + No. WhatsApp di acara ini
+    // (Nama sama dengan No. WhatsApp BEDA tetap BOLEH daftar)
     const { data: existingMembers } = await supabase
       .from('registration_members')
-      .select('name, registrations!inner(event_id)')
+      .select('name, registrations!inner(event_id, whatsapp)')
       .eq('registrations.event_id', eventId)
-      .limit(5000);
+      .eq('registrations.whatsapp', fullFormattedPhone)
+      .limit(500);
 
     if (existingMembers && existingMembers.length > 0) {
-      const existingSet = new Set(
-        existingMembers.map((m) => String(m.name || '').trim().toLowerCase().replace(/\s+/g, ' '))
+      const existingSetWithSamePhone = new Set(
+        existingMembers.map((m) =>
+          String(m.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
+        )
       );
-      const duplicateInEvent = allGroupNames.find((n) =>
-        existingSet.has(n.toLowerCase().replace(/\s+/g, ' '))
+      const duplicateSameNameAndPhone = allGroupNames.find((n) =>
+        existingSetWithSamePhone.has(n.toLowerCase().replace(/\s+/g, ' '))
       );
 
-      if (duplicateInEvent) {
+      if (duplicateSameNameAndPhone) {
         alert(
-          `⚠️ Pendaftaran Ditolak (Nama Sudah Terdaftar):\n\nPeserta atas nama "${duplicateInEvent}" sudah tercatat terdaftar pada acara ini.\n\nJika ada jemaat lain dengan nama persis sama, mohon tambahkan nama belakang/marga atau inisial pembeda.`
+          `⚠️ Pendaftaran Ditolak (Data Sudah Terdaftar):\n\nPeserta atas nama "${duplicateSameNameAndPhone}" dengan Nomor WhatsApp (${fullFormattedPhone}) sudah terdaftar pada acara ini.\n\nSilakan cek kembali E-Tiket Anda atau gunakan nomor WhatsApp lain jika ini adalah orang yang berbeda.`
         );
         setSubmitting(false);
         return;
