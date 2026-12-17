@@ -388,11 +388,32 @@ export default function PublicRegisterPage({
     const fullFormattedPhone = `+62${formData.whatsapp}`;
     const cleanInputName = formData.name.trim();
 
-    // 1. Cek nama kembar/duplikat di dalam 1 rombongan (antara PIC dan Anggota Tambahan)
     const allGroupNames = [
       cleanInputName,
       ...validExtraMembers.map((m) => m.name.trim()),
     ];
+
+    // 1. Validasi kualitas nama: tolak simbol saja ("-"), gabungan beberapa nama, atau tulisan "u/ X orang"
+    const suspiciousGroupPattern = /[,/&+]|(\bu\/|\buntuk\b|\bsekeluarga\b|\borang\b|\borg\b|\bpax\b|\bkeluarga\b|\d)/i;
+    for (const personName of allGroupNames) {
+      const letterCount = (personName.match(/[a-zA-Z]/g) || []).length;
+      if (letterCount < 2) {
+        alert(
+          `⚠️ Nama Tidak Valid:\n\n"${personName}" bukan nama lengkap.\n\nJika tidak ada anggota tambahan, silakan hapus baris anggota atau pilih mode "Pendaftaran Individu".`
+        );
+        setSubmitting(false);
+        return;
+      }
+      if (suspiciousGroupPattern.test(personName)) {
+        alert(
+          `⚠️ Satu Kolom Hanya Untuk 1 Nama Orang:\n\nTerdeteksi tulisan "${personName}".\n\nJangan menggabungkan beberapa nama atau menulis jumlah orang di kolom Nama.\n• Isi 1 nama lengkap saja pada Pendaftar Utama.\n• Untuk anggota lainnya, gunakan tombol "+ Tambah Anggota Keluarga / Rombongan".`
+        );
+        setSubmitting(false);
+        return;
+      }
+    }
+
+    // 2. Cek nama kembar/duplikat di dalam 1 rombongan (antara PIC dan Anggota Tambahan)
     const seenNames = new Set();
     for (const personName of allGroupNames) {
       const normalized = personName.toLowerCase().replace(/\s+/g, ' ');
@@ -406,7 +427,7 @@ export default function PublicRegisterPage({
       seenNames.add(normalized);
     }
 
-    // 2. Cek apakah salah satu nama di rombongan sudah pernah terdaftar di acara ini
+    // 3. Cek apakah salah satu nama di rombongan sudah pernah terdaftar di acara ini
     const { data: existingMembers } = await supabase
       .from('registration_members')
       .select('name, registrations!inner(event_id)')
@@ -881,6 +902,9 @@ export default function PublicRegisterPage({
                     placeholder="Contoh: Joshua Merian Limas"
                     className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-slate-500"
                   />
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    Isi <strong>1 nama saja</strong>. Jika mendaftar sekeluarga, klik tab <strong>&quot;Pendaftaran Keluarga / Rombongan&quot;</strong> di atas.
+                  </p>
                 </div>
 
                 <div>
