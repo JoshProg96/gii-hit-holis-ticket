@@ -363,7 +363,7 @@ export default function ContactsBirthdayModule({ supabase, showToast, onCountCha
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-base">Auto Happy Birthday + Notif Penginjil (Ko Yafet)</h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  Otomatis 08.00 WIB
+                  Otomatis 07.00 WIB
                 </span>
               </div>
               <p className="text-xs text-slate-300 mt-0.5">
@@ -672,7 +672,7 @@ export default function ContactsBirthdayModule({ supabase, showToast, onCountCha
 
               <div>
                 <label className="block font-semibold mb-1 text-slate-700">
-                  Pesan Khusus (Opsional — Kosongkan untuk pakai 3 template acak)
+                  Pesan Khusus (Opsional — Kosongkan untuk pakai 4 template acak)
                 </label>
                 <textarea
                   rows={3}
