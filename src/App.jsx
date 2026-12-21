@@ -3020,12 +3020,12 @@ function WhatsAppModule({ showToast, setActiveTab }) {
             <span className="bg-emerald-200 text-emerald-800 px-2 py-0.5 rounded font-bold text-[10px]">AKTIF (SERVERLESS)</span>
           </div>
           <p className="text-emerald-800 leading-relaxed">
-            Vercel Cron Job berjalan otomatis setiap hari pukul <strong>08.00 WIB</strong> untuk mengirim ucapan ulang tahun ke jemaat dan pengingat doa ke Penginjil.
+            Vercel Cron Job berjalan otomatis setiap hari pukul <strong>07.00 WIB</strong> untuk mengirim ucapan ulang tahun ke jemaat dan pengingat doa ke Penginjil.
           </p>
         </div>
 
         <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-1.5 font-mono text-[11px]">
-          <div><strong>Jadwal Cron:</strong> Setiap Hari 08.00 WIB (01:00 UTC)</div>
+          <div><strong>Jadwal Cron:</strong> Setiap Hari 07.00 WIB (00:00 UTC)</div>
           <div><strong>Notif Penginjil:</strong> Ko Yafet (6282257730347)</div>
           <div><strong>Token Status:</strong> Secured via Vercel (FONNTE_TOKEN)</div>
         </div>
