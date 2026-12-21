@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   CheckCircle, AlertTriangle, Plus, Download, Volume2, VolumeX,
-  Upload, Star, Calendar, MapPin, Clock, UserPlus
+  Upload, Star, Calendar, MapPin, Clock, UserPlus, Lock
 } from 'lucide-react';
 import { downloadSingleTicketImage } from '../utils/ticketDownloader';
 
@@ -11,6 +11,22 @@ function formatDateDDMMYYYY(dateStr) {
   if (!dateStr) return '';
   const match = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return match ? `${match[3]}-${match[2]}-${match[1]}` : dateStr;
+}
+
+function formatDeadlineWIB(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  return (
+    d.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
+    }) + ' WIB'
+  );
 }
 
 export default function PublicRegisterPage({
@@ -361,6 +377,34 @@ export default function PublicRegisterPage({
     e.preventDefault();
     const isEmailEnabled = eventData?.require_email ?? true;
 
+    // Cek ulang status buka/tutup pendaftaran langsung ke database sebelum memproses
+    const { data: latestEvent } = await supabase
+      .from('events')
+      .select('is_registration_open, registration_deadline')
+      .eq('id', eventId)
+      .single();
+
+    if (latestEvent) {
+      const closedManual = latestEvent.is_registration_open === false;
+      const deadlinePassedNow =
+        latestEvent.registration_deadline &&
+        new Date(latestEvent.registration_deadline).getTime() <= Date.now();
+
+      if (closedManual || deadlinePassedNow) {
+        setEventData((prev) => ({
+          ...prev,
+          is_registration_open: latestEvent.is_registration_open,
+          registration_deadline: latestEvent.registration_deadline,
+        }));
+        alert(
+          closedManual
+            ? '🔒 Pendaftaran untuk acara ini telah DITUTUP oleh panitia.'
+            : `🔒 Pendaftaran telah ditutup otomatis karena sudah melewati batas waktu (${formatDeadlineWIB(latestEvent.registration_deadline)}).`
+        );
+        return;
+      }
+    }
+
     if (phoneError || (isEmailEnabled && emailError)) {
       alert('Mohon perbaiki data kontak yang belum sesuai.');
       return;
@@ -582,6 +626,12 @@ export default function PublicRegisterPage({
       </div>
     );
   }
+
+  const isManualClosed = eventData.is_registration_open === false;
+  const isDeadlinePassed =
+    eventData.registration_deadline &&
+    new Date(eventData.registration_deadline).getTime() <= Date.now();
+  const isRegistrationClosed = isManualClosed || isDeadlinePassed;
 
   const isMainEventFull = eventData.capacity && eventData.capacity > 0 && eventData.registered >= eventData.capacity;
   const isQrEnabled = eventData.enable_qr ?? true;
@@ -844,8 +894,35 @@ export default function PublicRegisterPage({
           </div>
         </div>
 
-        {/* KARTU 2: FORMULIR ISIAN */}
-        {isMainEventFull ? (
+        {/* KARTU 2: FORMULIR ISIAN / STATUS PENUTUPAN */}
+        {isRegistrationClosed ? (
+          <div className="bg-white border border-rose-200 p-8 rounded-2xl text-center space-y-3 shadow-md">
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
+              <Lock size={24} />
+            </div>
+            <h3 className="font-extrabold text-base text-rose-700">
+              Pendaftaran Ditutup
+            </h3>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
+              {isManualClosed ? (
+                <>
+                  Formulir pendaftaran untuk acara ini saat ini sudah tidak menerima respons baru.
+                </>
+              ) : (
+                <>
+                  Batas waktu pendaftaran telah berakhir pada{' '}
+                  <strong className="text-slate-900">
+                    {formatDeadlineWIB(eventData.registration_deadline)}
+                  </strong>
+                  .
+                </>
+              )}
+            </p>
+            <p className="text-[11px] text-slate-500 pt-1">
+              Silakan hubungi panitia atau sekretariat GII Holis jika Anda membutuhkan informasi lebih lanjut.
+            </p>
+          </div>
+        ) : isMainEventFull ? (
           <div className="bg-white border border-rose-200 p-8 rounded-2xl text-center space-y-2 shadow-md">
             <AlertTriangle size={40} className="text-rose-500 mx-auto" />
             <h3 className="font-bold text-base text-rose-600">Pendaftaran Ditutup (Sold Out)</h3>
