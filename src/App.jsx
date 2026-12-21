@@ -42,6 +42,33 @@ const PAGE_BG_COLORS = [
 ];
 
 // ==========================================
+// HELPER: KONVERSI DATETIME & DEADLINE PENDAFTARAN
+// ==========================================
+function toLocalDatetimeInputValue(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatDeadlineWIB(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  return (
+    d.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
+    }) + ' WIB'
+  );
+}
+
+// ==========================================
 // HELPER: MULTI-SESI TIME RANGE PICKER (BISA 1, 2, 3+ JAM IBADAH)
 // ==========================================
 const HOURS_LIST = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
@@ -375,6 +402,8 @@ export default function App() {
         allow_family: e.allow_family ?? true,
         enable_qr: e.enable_qr ?? true,
         require_email: e.require_email ?? true,
+        is_registration_open: e.is_registration_open ?? true,
+        registration_deadline: e.registration_deadline || null,
         banner: e.banner || 'https://images.unsplash.com/photo-1543589077-47d81606c1bf?auto=format&fit=crop&q=80&w=1000',
         bg_music_url: e.bg_music_url || '',
         theme_color: e.theme_color || '#0d9488',
@@ -899,7 +928,7 @@ function MetricCard({ title, value, icon, subtext, bg }) {
 }
 
 // ==========================================
-// MODULE 2: EVENT MANAGEMENT (BANNER, LAGU BGM, TEMA & AUTO-CLEANUP STORAGE)
+// MODULE 2: EVENT MANAGEMENT (BANNER, LAGU BGM, TEMA, TUTUP LINK & DEADLINE)
 // ==========================================
 function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -921,6 +950,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     allow_family: true,
     enable_qr: true,
     require_email: true,
+    is_registration_open: true,
+    registration_deadline: '',
     description: '',
     banner: '',
     bg_music_url: '',
@@ -939,6 +970,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     allow_family: true,
     enable_qr: true,
     require_email: true,
+    is_registration_open: true,
+    registration_deadline: '',
     description: '',
     banner: '',
     bg_music_url: '',
@@ -989,11 +1022,34 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     }
   };
 
+  const handleToggleRegistrationOpen = async (evt) => {
+    const nextState = !(evt.is_registration_open ?? true);
+    const { error } = await supabase
+      .from('events')
+      .update({ is_registration_open: nextState })
+      .eq('id', evt.id);
+
+    if (error) {
+      showToast(`Gagal mengubah status pendaftaran: ${error.message}`, 'error');
+    } else {
+      showToast(
+        nextState
+          ? `Link pendaftaran "${evt.name}" DIBUKA kembali.`
+          : `Link pendaftaran "${evt.name}" DITUTUP.`
+      );
+      fetchRealEvents();
+    }
+  };
+
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     setSaving(true);
 
     const eventId = `EVT-${Date.now()}`;
+    const deadlineIso = newEvent.registration_deadline
+      ? new Date(newEvent.registration_deadline).toISOString()
+      : null;
+
     const payload = {
       id: eventId,
       name: newEvent.name,
@@ -1008,6 +1064,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
       allow_family: newEvent.allow_family,
       enable_qr: newEvent.enable_qr,
       require_email: newEvent.require_email,
+      is_registration_open: newEvent.is_registration_open ?? true,
+      registration_deadline: deadlineIso,
       description: newEvent.description || 'Kegiatan Ibadah Resmi GII Holis Bandung.',
       banner: newEvent.banner.trim() || null,
       bg_music_url: newEvent.bg_music_url.trim() || null,
@@ -1026,7 +1084,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
       setNewEvent({
         name: '', category: 'Ibadah Minggu', date: '', time: '07.30 - 10.00 WIB',
         venue: 'Main Sanctuary GII Holis', capacity: 200, allow_family: true,
-        enable_qr: true, require_email: true, description: '',
+        enable_qr: true, require_email: true, is_registration_open: true,
+        registration_deadline: '', description: '',
         banner: '', bg_music_url: '', theme_color: '#0d9488', bg_color: '#f1f5f9',
       });
       setIsUnlimited(false);
@@ -1046,6 +1105,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
       allow_family: evt.allow_family ?? true,
       enable_qr: evt.enable_qr ?? true,
       require_email: evt.require_email ?? true,
+      is_registration_open: evt.is_registration_open ?? true,
+      registration_deadline: toLocalDatetimeInputValue(evt.registration_deadline),
       description: evt.description || '',
       banner: evt.banner || '',
       bg_music_url: evt.bg_music_url || '',
@@ -1060,6 +1121,10 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     e.preventDefault();
     setSaving(true);
 
+    const deadlineIso = editEventData.registration_deadline
+      ? new Date(editEventData.registration_deadline).toISOString()
+      : null;
+
     const payload = {
       name: editEventData.name,
       category: editEventData.category,
@@ -1070,6 +1135,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
       allow_family: editEventData.allow_family,
       enable_qr: editEventData.enable_qr,
       require_email: editEventData.require_email,
+      is_registration_open: editEventData.is_registration_open ?? true,
+      registration_deadline: deadlineIso,
       description: editEventData.description,
       banner: editEventData.banner.trim() || null,
       bg_music_url: editEventData.bg_music_url.trim() || null,
@@ -1285,12 +1352,67 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     </div>
   );
 
+  const renderRegistrationControlFields = (stateObj, setStateFn) => (
+    <div className="space-y-2.5 bg-amber-50/70 p-3.5 rounded-xl border border-amber-200/80">
+      <div className="text-[11px] font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+        <Lock size={13} /> Status Link Pendaftaran (Ala Google Form):
+      </div>
+
+      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-amber-200/60">
+        <div>
+          <span className="font-bold text-slate-800 block">
+            {stateObj.is_registration_open ? '🟢 Menerima Pendaftaran (Dibuka)' : '🔴 Pendaftaran Ditutup (Manual)'}
+          </span>
+          <span className="text-[10px] text-slate-500">
+            Jika dimatikan, link publik tidak bisa diisi oleh jemaat.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setStateFn({ ...stateObj, is_registration_open: !stateObj.is_registration_open })
+          }
+          className={`transition ${stateObj.is_registration_open ? 'text-emerald-600' : 'text-rose-500'}`}
+          title="Buka / Tutup Pendaftaran"
+        >
+          {stateObj.is_registration_open ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
+        </button>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center justify-between">
+          <label className="font-semibold text-slate-700">
+            ⏰ Tutup Otomatis pada Tanggal &amp; Jam (Opsional)
+          </label>
+          {stateObj.registration_deadline && (
+            <button
+              type="button"
+              onClick={() => setStateFn({ ...stateObj, registration_deadline: '' })}
+              className="text-[10px] text-rose-600 font-bold hover:underline"
+            >
+              Hapus Batas Waktu
+            </button>
+          )}
+        </div>
+        <input
+          type="datetime-local"
+          value={stateObj.registration_deadline || ''}
+          onChange={(e) => setStateFn({ ...stateObj, registration_deadline: e.target.value })}
+          className="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-xs"
+        />
+        <p className="text-[10px] text-slate-500">
+          Kosongkan jika ingin ditutup manual saja. Setelah melewati waktu ini, form otomatis tertutup.
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-slate-900">Daftar Acara</h3>
-          <p className="text-xs text-slate-500">Kelola formulir pendaftaran dan kuota fleksibel real-time</p>
+          <p className="text-xs text-slate-500">Kelola formulir pendaftaran, batas waktu, dan kuota fleksibel real-time</p>
         </div>
         <div className="flex gap-2">
           <button onClick={fetchRealEvents} className="p-2 bg-slate-200 hover:bg-slate-300 rounded-lg text-slate-700 text-xs font-semibold flex items-center gap-1" title="Refresh Data">
@@ -1321,6 +1443,10 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
             const isQrOn = evt.enable_qr ?? true;
             const isEmailOn = evt.require_email ?? true;
             const isFamilyOn = evt.allow_family ?? true;
+            const isManualOpen = evt.is_registration_open ?? true;
+            const isDeadlinePassed =
+              evt.registration_deadline && new Date(evt.registration_deadline).getTime() <= Date.now();
+            const isEffectivelyOpen = isManualOpen && !isDeadlinePassed;
 
             return (
               <div key={evt.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between">
@@ -1338,8 +1464,16 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                       )}
                     </div>
                     <div className="absolute top-3 right-3 flex items-center gap-2">
-                      <span className="bg-emerald-500 text-white px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                        {evt.status}
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider text-white ${
+                          isEffectivelyOpen ? 'bg-emerald-500' : 'bg-rose-600'
+                        }`}
+                      >
+                        {!isManualOpen
+                          ? 'DITUTUP MANUAL'
+                          : isDeadlinePassed
+                            ? 'DITUTUP OTOMATIS'
+                            : 'FORM DIBUKA'}
                       </span>
                     </div>
                   </div>
@@ -1394,6 +1528,12 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                         })()}
                       </div>
                       <div className="sm:col-span-2">📍 <strong>Lokasi:</strong> {evt.venue}</div>
+                      {evt.registration_deadline && (
+                        <div className={`sm:col-span-2 font-semibold ${isDeadlinePassed ? 'text-rose-600' : 'text-amber-700'}`}>
+                          🔒 <strong>Batas Daftar:</strong> {formatDeadlineWIB(evt.registration_deadline)}
+                          {isDeadlinePassed ? ' (Lewat)' : ''}
+                        </div>
+                      )}
                       <div>👨‍👩‍👧‍👦 <strong>Tipe:</strong> {isFamilyOn ? 'Rombongan' : 'Individu'}</div>
                       <div>
                         <strong>Fitur:</strong>{' '}
@@ -1423,6 +1563,20 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                     </div>
                     
                     <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRegistrationOpen(evt)}
+                        className={`p-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border transition ${
+                          isManualOpen
+                            ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200'
+                        }`}
+                        title={isManualOpen ? 'Tutup Link Pendaftaran Secara Manual' : 'Buka Kembali Link Pendaftaran'}
+                      >
+                        {isManualOpen ? <ToggleRight size={14} /> : <ToggleLeft size={14} />}
+                        {isManualOpen ? 'Tutup Form' : 'Buka Form'}
+                      </button>
+
                       <button 
                         onClick={() => setSelectedEventForBuilder(evt)} 
                         className="p-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg text-xs font-bold flex items-center justify-center gap-1 border border-indigo-200"
@@ -1550,6 +1704,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                 <textarea rows={3} value={newEvent.description} onChange={e => setNewEvent({...newEvent, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
 
+              {renderRegistrationControlFields(newEvent, setNewEvent)}
+
               {renderDesignFields(newEvent, setNewEvent)}
 
               <div className="space-y-2 bg-slate-50 p-3 rounded-lg border border-slate-200">
@@ -1654,6 +1810,8 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
                 <label className="block font-semibold mb-1 text-slate-700">Kata-kata Pengantar / Deskripsi Acara</label>
                 <textarea rows={3} value={editEventData.description} onChange={e => setEditEventData({...editEventData, description: e.target.value})} placeholder="Masukkan kata-kata pengantar panjang, ayat Alkitab, atau pengumuman..." className="w-full p-2.5 border rounded-lg border-slate-300 font-sans"></textarea>
               </div>
+
+              {renderRegistrationControlFields(editEventData, setEditEventData)}
 
               {renderDesignFields(editEventData, setEditEventData)}
 
