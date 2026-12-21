@@ -1355,7 +1355,7 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
   const renderRegistrationControlFields = (stateObj, setStateFn) => (
     <div className="space-y-2.5 bg-amber-50/70 p-3.5 rounded-xl border border-amber-200/80">
       <div className="text-[11px] font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-        <Lock size={13} /> Status Link Pendaftaran (Ala Google Form):
+        <Lock size={13} /> Status Link Pendaftaran
       </div>
 
       <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-amber-200/60">
