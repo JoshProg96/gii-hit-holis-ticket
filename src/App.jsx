@@ -706,7 +706,21 @@ export default function App() {
         )}
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6 bg-slate-50">
-          {activeTab === 'dashboard' && <DashboardModule events={events} contacts={contacts} registrations={registrations} setActiveTab={setActiveTab} currentRole={currentRole} />}
+          {activeTab === 'dashboard' && (
+            <DashboardModule
+              events={events}
+              contacts={contacts}
+              registrations={registrations}
+              setActiveTab={setActiveTab}
+              currentRole={currentRole}
+              isRefreshing={loadingEvents}
+              onRefreshAll={() => {
+                fetchRealEvents();
+                fetchDashboardData();
+                fetchContactsCount();
+              }}
+            />
+          )}
           {activeTab === 'events' && <EventsModule events={events} fetchRealEvents={fetchRealEvents} loadingEvents={loadingEvents} showToast={showToast} setPublicEventId={setPublicEventId} />}
           {activeTab === 'registrations' && <RegistrationsModule events={events} showToast={showToast} onRefreshAll={() => { fetchRealEvents(); fetchDashboardData(); }} />}
           
@@ -914,7 +928,15 @@ function DonutChartCard({ title, subtitle, items, centerLabel, centerValue }) {
 // ==========================================
 // MODULE 1: DASHBOARD (DENGAN DRILL-DOWN DONUT CHART ON-DEMAND)
 // ==========================================
-function DashboardModule({ events, contacts, registrations, setActiveTab, currentRole }) {
+function DashboardModule({
+  events,
+  contacts,
+  registrations,
+  setActiveTab,
+  currentRole,
+  onRefreshAll,
+  isRefreshing,
+}) {
   const totalRegisteredMembers = registrations.reduce(
     (acc, r) => acc + (r.registration_members ? r.registration_members.length : 0),
     0
@@ -1021,6 +1043,25 @@ function DashboardModule({ events, contacts, registrations, setActiveTab, curren
 
   return (
     <div className="space-y-6">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-slate-500">
+          Ringkasan data jemaat, kuota acara &amp; analitik secara cepat
+        </p>
+        <button
+          type="button"
+          disabled={isRefreshing || loadingAnalytics}
+          onClick={() => {
+            if (onRefreshAll) onRefreshAll();
+            if (selectedEventId) loadEventAnalytics(selectedEventId, true);
+          }}
+          className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
+          title="Muat ulang semua data dashboard"
+        >
+          <RefreshCw size={14} className={isRefreshing || loadingAnalytics ? 'animate-spin' : ''} />
+          {isRefreshing ? 'Memuat...' : 'Refresh Data'}
+        </button>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard title="Total Jemaat (CRM)" value={contacts.length} icon={<Users className="text-blue-600" size={22} />} subtext="Terdaftar di database pusat" bg="bg-blue-50" />
         <MetricCard title="Peserta Terdaftar" value={totalRegisteredMembers} icon={<FileText className="text-teal-600" size={22} />} subtext="Dari seluruh event aktif" bg="bg-teal-50" />
