@@ -1352,60 +1352,115 @@ function EventsModule({ events, fetchRealEvents, loadingEvents, showToast }) {
     </div>
   );
 
-  const renderRegistrationControlFields = (stateObj, setStateFn) => (
-    <div className="space-y-2.5 bg-amber-50/70 p-3.5 rounded-xl border border-amber-200/80">
-      <div className="text-[11px] font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
-        <Lock size={13} /> Status Link Pendaftaran
-      </div>
+  const renderRegistrationControlFields = (stateObj, setStateFn) => {
+    const rawVal = stateObj.registration_deadline || '';
+    const [datePart = '', timePart = '23:59'] = rawVal.includes('T')
+      ? rawVal.split('T')
+      : [rawVal, '23:59'];
+    const [hourPart = '23', minPart = '59'] = timePart.split(':');
 
-      <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-amber-200/60">
-        <div>
-          <span className="font-bold text-slate-800 block">
-            {stateObj.is_registration_open ? '🟢 Menerima Pendaftaran (Dibuka)' : '🔴 Pendaftaran Ditutup (Manual)'}
-          </span>
-          <span className="text-[10px] text-slate-500">
-            Jika dimatikan, link publik tidak bisa diisi oleh jemaat.
-          </span>
+    const updateDeadline = (newDate, newHour, newMin) => {
+      if (!newDate) {
+        setStateFn({ ...stateObj, registration_deadline: '' });
+        return;
+      }
+      setStateFn({
+        ...stateObj,
+        registration_deadline: `${newDate}T${newHour}:${newMin}`,
+      });
+    };
+
+    return (
+      <div className="space-y-2.5 bg-amber-50/70 p-3.5 rounded-xl border border-amber-200/80">
+        <div className="text-[11px] font-bold text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+          <Lock size={13} /> Status Link Pendaftaran:
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setStateFn({ ...stateObj, is_registration_open: !stateObj.is_registration_open })
-          }
-          className={`transition ${stateObj.is_registration_open ? 'text-emerald-600' : 'text-rose-500'}`}
-          title="Buka / Tutup Pendaftaran"
-        >
-          {stateObj.is_registration_open ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
-        </button>
-      </div>
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <label className="font-semibold text-slate-700">
-            ⏰ Tutup Otomatis pada Tanggal &amp; Jam (Opsional)
-          </label>
-          {stateObj.registration_deadline && (
-            <button
-              type="button"
-              onClick={() => setStateFn({ ...stateObj, registration_deadline: '' })}
-              className="text-[10px] text-rose-600 font-bold hover:underline"
-            >
-              Hapus Batas Waktu
-            </button>
+        <div className="flex items-center justify-between bg-white p-2.5 rounded-lg border border-amber-200/60">
+          <div>
+            <span className="font-bold text-slate-800 block">
+              {stateObj.is_registration_open ? '🟢 Menerima Pendaftaran (Dibuka)' : '🔴 Pendaftaran Ditutup (Manual)'}
+            </span>
+            <span className="text-[10px] text-slate-500">
+              Jika dimatikan, link publik tidak bisa diisi oleh jemaat.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setStateFn({ ...stateObj, is_registration_open: !stateObj.is_registration_open })
+            }
+            className={`transition ${stateObj.is_registration_open ? 'text-emerald-600' : 'text-rose-500'}`}
+            title="Buka / Tutup Pendaftaran"
+          >
+            {stateObj.is_registration_open ? <ToggleRight size={32} /> : <ToggleLeft size={32} />}
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="font-semibold text-slate-700">
+              ⏰ Tutup Otomatis pada Tanggal &amp; Jam (Format 24 Jam WIB)
+            </label>
+            {stateObj.registration_deadline && (
+              <button
+                type="button"
+                onClick={() => setStateFn({ ...stateObj, registration_deadline: '' })}
+                className="text-[10px] text-rose-600 font-bold hover:underline"
+              >
+                Hapus Batas Waktu
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="date"
+              value={datePart}
+              onChange={(e) => updateDeadline(e.target.value, hourPart, minPart)}
+              className="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-xs font-medium"
+            />
+            <div className="flex items-center justify-center border border-slate-300 rounded-lg bg-white px-2">
+              <select
+                value={HOURS_LIST.includes(hourPart) ? hourPart : '23'}
+                disabled={!datePart}
+                onChange={(e) => updateDeadline(datePart, e.target.value, minPart)}
+                className="flex-1 py-2.5 bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none disabled:text-slate-400"
+                title="Jam (00 - 23)"
+              >
+                {HOURS_LIST.map((h) => (
+                  <option key={h} value={h}>{h}</option>
+                ))}
+              </select>
+              <span className="font-bold text-slate-400 select-none">:</span>
+              <select
+                value={MINUTES_LIST.includes(minPart) ? minPart : '59'}
+                disabled={!datePart}
+                onChange={(e) => updateDeadline(datePart, hourPart, e.target.value)}
+                className="flex-1 py-2.5 bg-transparent font-mono font-bold text-slate-800 text-center cursor-pointer focus:outline-none disabled:text-slate-400"
+                title="Menit (00 - 59)"
+              >
+                {MINUTES_LIST.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+              <span className="text-[11px] font-bold text-slate-500 pl-1 pr-1 select-none">WIB</span>
+            </div>
+          </div>
+
+          {datePart ? (
+            <p className="text-[11px] text-amber-800 font-semibold">
+              Preview: Otomatis tertutup pada <strong>{formatDateDDMMYYYY(datePart)} pukul {hourPart}:{minPart} WIB</strong>
+            </p>
+          ) : (
+            <p className="text-[10px] text-slate-500">
+              Kosongkan tanggal jika ingin ditutup manual saja.
+            </p>
           )}
         </div>
-        <input
-          type="datetime-local"
-          value={stateObj.registration_deadline || ''}
-          onChange={(e) => setStateFn({ ...stateObj, registration_deadline: e.target.value })}
-          className="w-full p-2.5 bg-white border border-slate-300 rounded-lg text-xs"
-        />
-        <p className="text-[10px] text-slate-500">
-          Kosongkan jika ingin ditutup manual saja. Setelah melewati waktu ini, form otomatis tertutup.
-        </p>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-6">
