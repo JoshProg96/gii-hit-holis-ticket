@@ -59,8 +59,9 @@ export default function PublicRegisterPage({
   });
   const [members, setMembers] = useState([]);
 
-  // Audio BGM State
+  // Audio BGM State & Kunci Anti Double-Submit
   const audioRef = useRef(null);
+  const isSubmittingRef = useRef(false);
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
 
@@ -375,232 +376,258 @@ export default function PublicRegisterPage({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const isEmailEnabled = eventData?.require_email ?? true;
 
-    // Cek ulang status buka/tutup pendaftaran langsung ke database sebelum memproses
-    const { data: latestEvent } = await supabase
-      .from('events')
-      .select('is_registration_open, registration_deadline')
-      .eq('id', eventId)
-      .single();
-
-    if (latestEvent) {
-      const closedManual = latestEvent.is_registration_open === false;
-      const deadlinePassedNow =
-        latestEvent.registration_deadline &&
-        new Date(latestEvent.registration_deadline).getTime() <= Date.now();
-
-      if (closedManual || deadlinePassedNow) {
-        setEventData((prev) => ({
-          ...prev,
-          is_registration_open: latestEvent.is_registration_open,
-          registration_deadline: latestEvent.registration_deadline,
-        }));
-        alert(
-          closedManual
-            ? '🔒 Pendaftaran untuk acara ini telah DITUTUP oleh panitia.'
-            : `🔒 Pendaftaran telah ditutup otomatis karena sudah melewati batas waktu (${formatDeadlineWIB(latestEvent.registration_deadline)}).`
-        );
-        return;
-      }
-    }
-
-    if (phoneError || (isEmailEnabled && emailError)) {
-      alert('Mohon perbaiki data kontak yang belum sesuai.');
-      return;
-    }
-
-    if (!formData.whatsapp || formData.whatsapp.length < 8) {
-      setPhoneError('Mohon masukkan nomor WhatsApp yang valid.');
-      return;
-    }
-
-    const validExtraMembers = regType === 'GROUP' ? members.filter((m) => m.name.trim() !== '') : [];
-    const totalRequestedTickets = 1 + validExtraMembers.length;
-
-    if (eventData.capacity && eventData.capacity > 0) {
-      if (eventData.registered + totalRequestedTickets > eventData.capacity) {
-        alert(`⚠️ Pendaftaran Ditolak:\n\nKuota total acara tersisa ${eventData.capacity - eventData.registered} porsi, tidak mencukupi untuk ${totalRequestedTickets} orang.`);
-        return;
-      }
-    }
-
-    const validatedAnswers = validateAndFormatAnswers(totalRequestedTickets);
-    if (!validatedAnswers) return;
-
+    // 0. KUNCI INSTAN ANTI DOUBLE-CLICK (bekerja seketika, tidak tunggu re-render React)
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setSubmitting(true);
-    const fullFormattedPhone = `+62${formData.whatsapp}`;
-    const cleanInputName = formData.name.trim();
 
-    const allGroupNames = [
-      cleanInputName,
-      ...validExtraMembers.map((m) => m.name.trim()),
-    ];
-
-    // 1. Validasi kualitas nama: tolak simbol saja ("-"), gabungan beberapa nama, atau tulisan "u/ X orang"
-    const suspiciousGroupPattern = /[,/&+]|(\bu\/|\buntuk\b|\bsekeluarga\b|\borang\b|\borg\b|\bpax\b|\bkeluarga\b|\d)/i;
-    for (const personName of allGroupNames) {
-      const letterCount = (personName.match(/[a-zA-Z]/g) || []).length;
-      if (letterCount < 2) {
-        alert(
-          `⚠️ Nama Tidak Valid:\n\n"${personName}" bukan nama lengkap.\n\nJika tidak ada anggota tambahan, silakan hapus baris anggota atau pilih mode "Pendaftaran Individu".`
-        );
-        setSubmitting(false);
-        return;
-      }
-      if (suspiciousGroupPattern.test(personName)) {
-        alert(
-          `⚠️ Satu Kolom Hanya Untuk 1 Nama Orang:\n\nTerdeteksi tulisan "${personName}".\n\nJangan menggabungkan beberapa nama atau menulis jumlah orang di kolom Nama.\n• Isi 1 nama lengkap saja pada Pendaftar Utama.\n• Untuk anggota lainnya, gunakan tombol "+ Tambah Anggota Keluarga / Rombongan".`
-        );
-        setSubmitting(false);
-        return;
-      }
-    }
-
-    // 2. Cek nama kembar/duplikat di dalam 1 rombongan (antara PIC dan Anggota Tambahan)
-    const seenNames = new Set();
-    for (const personName of allGroupNames) {
-      const normalized = personName.toLowerCase().replace(/\s+/g, ' ');
-      if (seenNames.has(normalized)) {
-        alert(
-          `⚠️ Nama Peserta Tidak Boleh Kembar:\n\nNama "${personName}" tertulis lebih dari satu kali dalam pendaftaran ini.\n\nMohon isi nama lengkap masing-masing anggota keluarga yang berbeda (tidak boleh mengulang nama Pendaftar Utama).`
-        );
-        setSubmitting(false);
-        return;
-      }
-      seenNames.add(normalized);
-    }
-
-    // 3. Cek duplikat berdasarkan KOMBINASI Nama + No. WhatsApp di acara ini
-    // (Nama sama dengan No. WhatsApp BEDA tetap BOLEH daftar)
-    const { data: existingMembers } = await supabase
-      .from('registration_members')
-      .select('name, registrations!inner(event_id, whatsapp)')
-      .eq('registrations.event_id', eventId)
-      .eq('registrations.whatsapp', fullFormattedPhone)
-      .limit(500);
-
-    if (existingMembers && existingMembers.length > 0) {
-      const existingSetWithSamePhone = new Set(
-        existingMembers.map((m) =>
-          String(m.name || '').trim().toLowerCase().replace(/\s+/g, ' ')
-        )
-      );
-      const duplicateSameNameAndPhone = allGroupNames.find((n) =>
-        existingSetWithSamePhone.has(n.toLowerCase().replace(/\s+/g, ' '))
-      );
-
-      if (duplicateSameNameAndPhone) {
-        alert(
-          `⚠️ Pendaftaran Ditolak (Data Sudah Terdaftar):\n\nPeserta atas nama "${duplicateSameNameAndPhone}" dengan Nomor WhatsApp (${fullFormattedPhone}) sudah terdaftar pada acara ini.\n\nSilakan cek kembali E-Tiket Anda atau gunakan nomor WhatsApp lain jika ini adalah orang yang berbeda.`
-        );
-        setSubmitting(false);
-        return;
-      }
-    }
-
-    const regId = `REG-${Date.now()}`;
-
-    const { error: regError } = await supabase.from('registrations').insert([
-      {
-        id: regId,
-        event_id: eventId,
-        name: cleanInputName,
-        whatsapp: fullFormattedPhone,
-        email: isEmailEnabled ? formData.email : '',
-        notes: formData.notes || '',
-      },
-    ]);
-
-    if (regError) {
-      alert(`Gagal mendaftar: ${regError.message}`);
+    const releaseLock = () => {
+      isSubmittingRef.current = false;
       setSubmitting(false);
-      return;
-    }
+    };
 
-    if (validatedAnswers.length > 0) {
-      await supabase.from('registration_answers').insert(
-        validatedAnswers.map((a) => ({
-          registration_id: regId,
-          field_id: a.field_id,
-          answer_value: a.answer_value,
-        }))
-      );
-    }
+    try {
+      const isEmailEnabled = eventData?.require_email ?? true;
+      const isQrEnabled = eventData?.enable_qr ?? true;
 
-    let memberPayloads = [
-      {
-        id: `MEM-${Date.now()}-0`,
-        registration_id: regId,
-        ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
-        name: cleanInputName,
-        category: formData.category || 'Umum',
-      },
-    ];
+      // Cek ulang status buka/tutup pendaftaran langsung ke database
+      const { data: latestEvent } = await supabase
+        .from('events')
+        .select('is_registration_open, registration_deadline, registered, capacity')
+        .eq('id', eventId)
+        .single();
 
-    if (regType === 'GROUP' && validExtraMembers.length > 0) {
-      const extraMembers = validExtraMembers.map((m, idx) => ({
-        id: `MEM-${Date.now()}-${idx + 1}`,
-        registration_id: regId,
-        ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
-        name: m.name.trim(),
-        category: m.category || 'Umum',
-      }));
-      memberPayloads = [...memberPayloads, ...extraMembers];
-    }
+      if (latestEvent) {
+        const closedManual = latestEvent.is_registration_open === false;
+        const deadlinePassedNow =
+          latestEvent.registration_deadline &&
+          new Date(latestEvent.registration_deadline).getTime() <= Date.now();
 
-    const { error: memError } = await supabase.from('registration_members').insert(memberPayloads);
+        if (closedManual || deadlinePassedNow) {
+          setEventData((prev) => ({
+            ...prev,
+            is_registration_open: latestEvent.is_registration_open,
+            registration_deadline: latestEvent.registration_deadline,
+          }));
+          alert(
+            closedManual
+              ? '🔒 Pendaftaran untuk acara ini telah DITUTUP oleh panitia.'
+              : `🔒 Pendaftaran telah ditutup otomatis karena sudah melewati batas waktu (${formatDeadlineWIB(latestEvent.registration_deadline)}).`
+          );
+          releaseLock();
+          return;
+        }
+      }
 
-    if (memError) {
-      alert(`Gagal menyimpan data pendaftaran: ${memError.message}`);
-      setSubmitting(false);
-      return;
-    }
+      if (phoneError || (isEmailEnabled && emailError)) {
+        alert('Mohon perbaiki data kontak yang belum sesuai.');
+        releaseLock();
+        return;
+      }
 
-    const newRegisteredCount = (eventData.registered || 0) + memberPayloads.length;
-    await supabase.from('events').update({ registered: newRegisteredCount }).eq('id', eventId);
+      if (!formData.whatsapp || formData.whatsapp.length < 8) {
+        setPhoneError('Mohon masukkan nomor WhatsApp yang valid.');
+        releaseLock();
+        return;
+      }
 
-    setEventData((prev) => ({ ...prev, registered: newRegisteredCount }));
-    setOptionCounts((prev) => {
-      const updated = { ...prev };
-      validatedAnswers.forEach((ans) => {
-        ans.answer_value.split(', ').forEach((item) => {
-          updated[item] = (updated[item] || 0) + memberPayloads.length;
+      const validExtraMembers = regType === 'GROUP' ? members.filter((m) => m.name.trim() !== '') : [];
+      const totalRequestedTickets = 1 + validExtraMembers.length;
+
+      const currentRegistered = latestEvent?.registered ?? eventData.registered ?? 0;
+      const currentCapacity = latestEvent?.capacity ?? eventData.capacity;
+      if (currentCapacity && currentCapacity > 0) {
+        if (currentRegistered + totalRequestedTickets > currentCapacity) {
+          alert(`⚠️ Pendaftaran Ditolak:\n\nKuota total acara tersisa ${currentCapacity - currentRegistered} porsi, tidak mencukupi untuk ${totalRequestedTickets} orang.`);
+          releaseLock();
+          return;
+        }
+      }
+
+      const validatedAnswers = validateAndFormatAnswers(totalRequestedTickets);
+      if (!validatedAnswers) {
+        releaseLock();
+        return;
+      }
+
+      const fullFormattedPhone = `+62${formData.whatsapp}`;
+      const cleanInputName = formData.name.trim();
+      const allGroupNames = [
+        cleanInputName,
+        ...validExtraMembers.map((m) => m.name.trim()),
+      ];
+
+      // 1. Validasi kualitas nama
+      const suspiciousGroupPattern = /[,/&+]|(\bu\/|\buntuk\b|\bsekeluarga\b|\borang\b|\borg\b|\bpax\b|\bkeluarga\b|\d)/i;
+      for (const personName of allGroupNames) {
+        const letterCount = (personName.match(/[a-zA-Z]/g) || []).length;
+        if (letterCount < 2) {
+          alert(
+            `⚠️ Nama Tidak Valid:\n\n"${personName}" bukan nama lengkap.\n\nJika tidak ada anggota tambahan, silakan hapus baris anggota atau pilih mode "Pendaftaran Individu".`
+          );
+          releaseLock();
+          return;
+        }
+        if (suspiciousGroupPattern.test(personName)) {
+          alert(
+            `⚠️ Satu Kolom Hanya Untuk 1 Nama Orang:\n\nTerdeteksi tulisan "${personName}".\n\nJangan menggabungkan beberapa nama atau menulis jumlah orang di kolom Nama.\n• Isi 1 nama lengkap saja pada Pendaftar Utama.\n• Untuk anggota lainnya, gunakan tombol "+ Tambah Anggota Keluarga / Rombongan".`
+          );
+          releaseLock();
+          return;
+        }
+      }
+
+      // 2. Cek nama kembar/duplikat di dalam 1 rombongan
+      const normalizeName = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const seenNames = new Set();
+      for (const personName of allGroupNames) {
+        const normalized = normalizeName(personName);
+        if (seenNames.has(normalized)) {
+          alert(
+            `⚠️ Nama Peserta Tidak Boleh Kembar:\n\nNama "${personName}" tertulis lebih dari satu kali dalam pendaftaran ini.\n\nMohon isi nama lengkap masing-masing anggota keluarga yang berbeda.`
+          );
+          releaseLock();
+          return;
+        }
+        seenNames.add(normalized);
+      }
+
+      // 3. CEK DUPLIKAT 2 LAPIS:
+      // Cari semua registrasi di event ini dengan No. WhatsApp yang sama
+      const { data: existingRegsWithPhone, error: checkRegErr } = await supabase
+        .from('registrations')
+        .select('id, name, registration_members(name)')
+        .eq('event_id', eventId)
+        .eq('whatsapp', fullFormattedPhone);
+
+      if (checkRegErr) throw checkRegErr;
+
+      if (existingRegsWithPhone && existingRegsWithPhone.length > 0) {
+        const existingNamesSet = new Set();
+        existingRegsWithPhone.forEach((r) => {
+          existingNamesSet.add(normalizeName(r.name));
+          (r.registration_members || []).forEach((m) => {
+            existingNamesSet.add(normalizeName(m.name));
+          });
         });
-      });
-      return updated;
-    });
 
-    if (isEmailEnabled && formData.email && sendConfirmationEmail) {
-      sendConfirmationEmail({
-        toEmail: formData.email,
-        name: cleanInputName,
+        const duplicateName = allGroupNames.find((n) => existingNamesSet.has(normalizeName(n)));
+        if (duplicateName) {
+          alert(
+            `⚠️ Pendaftaran Ditolak (Data Sudah Terdaftar):\n\nPeserta atas nama "${duplicateName}" dengan Nomor WhatsApp (${fullFormattedPhone}) sudah terdaftar pada acara ini.\n\nJika ingin menambah anggota keluarga atau mengubah data, silakan hubungi panitia.`
+          );
+          releaseLock();
+          return;
+        }
+      }
+
+      const regId = `REG-${Date.now()}`;
+
+      const { error: regError } = await supabase.from('registrations').insert([
+        {
+          id: regId,
+          event_id: eventId,
+          name: cleanInputName,
+          whatsapp: fullFormattedPhone,
+          email: isEmailEnabled ? formData.email : '',
+          notes: formData.notes || '',
+        },
+      ]);
+
+      if (regError) {
+        alert(`Gagal mendaftar: ${regError.message}`);
+        releaseLock();
+        return;
+      }
+
+      if (validatedAnswers.length > 0) {
+        await supabase.from('registration_answers').insert(
+          validatedAnswers.map((a) => ({
+            registration_id: regId,
+            field_id: a.field_id,
+            answer_value: a.answer_value,
+          }))
+        );
+      }
+
+      let memberPayloads = [
+        {
+          id: `MEM-${Date.now()}-0`,
+          registration_id: regId,
+          ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
+          name: cleanInputName,
+          category: formData.category || 'Umum',
+        },
+      ];
+
+      if (regType === 'GROUP' && validExtraMembers.length > 0) {
+        const extraMembers = validExtraMembers.map((m, idx) => ({
+          id: `MEM-${Date.now()}-${idx + 1}`,
+          registration_id: regId,
+          ticket_id: `TKT-${Math.floor(100000 + Math.random() * 900000)}`,
+          name: m.name.trim(),
+          category: m.category || 'Umum',
+        }));
+        memberPayloads = [...memberPayloads, ...extraMembers];
+      }
+
+      const { error: memError } = await supabase.from('registration_members').insert(memberPayloads);
+
+      if (memError) {
+        alert(`Gagal menyimpan data pendaftaran: ${memError.message}`);
+        releaseLock();
+        return;
+      }
+
+      const newRegisteredCount = currentRegistered + memberPayloads.length;
+      await supabase.from('events').update({ registered: newRegisteredCount }).eq('id', eventId);
+
+      setEventData((prev) => ({ ...prev, registered: newRegisteredCount }));
+      setOptionCounts((prev) => {
+        const updated = { ...prev };
+        validatedAnswers.forEach((ans) => {
+          ans.answer_value.split(', ').forEach((item) => {
+            updated[item] = (updated[item] || 0) + memberPayloads.length;
+          });
+        });
+        return updated;
+      });
+
+      if (isEmailEnabled && formData.email && sendConfirmationEmail) {
+        sendConfirmationEmail({
+          toEmail: formData.email,
+          name: cleanInputName,
+          tickets: memberPayloads,
+          eventName: eventData.name,
+          eventDate: eventData.date,
+          eventVenue: eventData.venue,
+          enableQr: isQrEnabled,
+        });
+      }
+
+      const summaryAnswers = validatedAnswers.map((ans) => {
+        const matchedField = customFields.find((f) => f.id === ans.field_id);
+        return {
+          label: matchedField?.label || 'Pilihan',
+          value: ans.answer_value,
+        };
+      });
+
+      releaseLock();
+      setSuccessRegistration({
+        regId,
+        event: eventData,
+        mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
         tickets: memberPayloads,
-        eventName: eventData.name,
-        eventDate: eventData.date,
-        eventVenue: eventData.venue,
-        enableQr: isQrEnabled,
+        answers: summaryAnswers,
       });
+    } catch (err) {
+      console.error('Error saat submit pendaftaran:', err);
+      alert(`Terjadi kesalahan saat memproses pendaftaran: ${err.message}`);
+      releaseLock();
     }
-
-    const summaryAnswers = validatedAnswers.map((ans) => {
-      const matchedField = customFields.find((f) => f.id === ans.field_id);
-      return {
-        label: matchedField?.label || 'Pilihan',
-        value: ans.answer_value,
-      };
-    });
-
-    setSubmitting(false);
-    setSuccessRegistration({
-      regId,
-      event: eventData,
-      mainContact: { ...formData, name: cleanInputName, whatsapp: fullFormattedPhone },
-      tickets: memberPayloads,
-      answers: summaryAnswers,
-    });
   };
-
   const themeColor = eventData?.theme_color || '#0d9488';
   const pageBgColor = eventData?.bg_color || '#f1f5f9';
   const isDarkPage = ['#0f172a', '#1e1b4b', '#18181b'].includes(pageBgColor.toLowerCase());
