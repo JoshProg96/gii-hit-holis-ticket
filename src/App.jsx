@@ -788,49 +788,290 @@ function SidebarItem({ id, icon, label, active, setActive, badge, highlight, sta
 }
 
 // ==========================================
-// MODULE 1: DASHBOARD
+// HELPER: KOMPONEN DONUT CHART RINGAN (SVG MURNI, TANPA LIBRARY EKSTERNAL)
+// ==========================================
+const CHART_COLORS = [
+  '#0d9488', // Teal
+  '#2563eb', // Blue
+  '#e11d48', // Rose
+  '#d97706', // Amber
+  '#7c3aed', // Violet
+  '#059669', // Emerald
+  '#ea580c', // Orange
+  '#64748b', // Slate (Lainnya)
+];
+
+function DonutChartCard({ title, subtitle, items, centerLabel, centerValue }) {
+  const total = items.reduce((acc, item) => acc + item.value, 0);
+  const radius = 58;
+  const circumference = 2 * Math.PI * radius;
+
+  // Gabungkan jika opsi lebih dari 7 agar grafik tetap rapi
+  const sorted = [...items].sort((a, b) => b.value - a.value);
+  let displayItems = sorted;
+  if (sorted.length > 7) {
+    const top = sorted.slice(0, 6);
+    const restVal = sorted.slice(6).reduce((sum, i) => sum + i.value, 0);
+    if (restVal > 0) {
+      displayItems = [...top, { label: 'Lainnya', value: restVal }];
+    }
+  }
+
+  let cumulativeOffset = 0;
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm flex flex-col justify-between space-y-4">
+      <div>
+        <h4 className="font-bold text-slate-900 text-xs md:text-sm leading-snug">{title}</h4>
+        {subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{subtitle}</p>}
+      </div>
+
+      {total === 0 ? (
+        <div className="py-8 text-center text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+          Belum ada data untuk grafik ini.
+        </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
+            <svg viewBox="0 0 150 150" className="w-full h-full -rotate-90">
+              <circle
+                cx="75"
+                cy="75"
+                r={radius}
+                fill="none"
+                stroke="#f1f5f9"
+                strokeWidth="22"
+              />
+              {displayItems.map((item, idx) => {
+                const pct = item.value / total;
+                const dashLength = pct * circumference;
+                const dashOffset = -cumulativeOffset;
+                cumulativeOffset += dashLength;
+                const color =
+                  item.label === 'Lainnya'
+                    ? '#64748b'
+                    : CHART_COLORS[idx % (CHART_COLORS.length - 1)];
+
+                return (
+                  <circle
+                    key={idx}
+                    cx="75"
+                    cy="75"
+                    r={radius}
+                    fill="none"
+                    stroke={color}
+                    strokeWidth="22"
+                    strokeDasharray={`${dashLength} ${circumference}`}
+                    strokeDashoffset={dashOffset}
+                    className="transition-all duration-300"
+                  />
+                );
+              })}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+              <span className="text-lg font-black text-slate-900 leading-none">
+                {centerValue ?? total}
+              </span>
+              <span className="text-[10px] font-semibold text-slate-500 mt-1">
+                {centerLabel || 'Total'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex-1 w-full space-y-1.5 max-h-40 overflow-y-auto pr-1">
+            {displayItems.map((item, idx) => {
+              const pct = ((item.value / total) * 100).toFixed(1);
+              const color =
+                item.label === 'Lainnya'
+                  ? '#64748b'
+                  : CHART_COLORS[idx % (CHART_COLORS.length - 1)];
+
+              return (
+                <div key={idx} className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span className="text-slate-700 truncate" title={item.label}>
+                      {item.label}
+                    </span>
+                  </div>
+                  <div className="font-mono font-bold text-slate-900 shrink-0 text-[11px]">
+                    {item.value}{' '}
+                    <span className="text-slate-400 font-normal">({pct}%)</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==========================================
+// MODULE 1: DASHBOARD (DENGAN DRILL-DOWN DONUT CHART ON-DEMAND)
 // ==========================================
 function DashboardModule({ events, contacts, registrations, setActiveTab, currentRole }) {
-  const totalRegisteredMembers = registrations.reduce((acc, r) => acc + (r.registration_members ? r.registration_members.length : 0), 0);
-  const totalCheckedIn = registrations.reduce((acc, r) => acc + (r.registration_members ? r.registration_members.filter(m => m.checked_in).length : 0), 0);
+  const totalRegisteredMembers = registrations.reduce(
+    (acc, r) => acc + (r.registration_members ? r.registration_members.length : 0),
+    0
+  );
+  const totalCheckedIn = registrations.reduce(
+    (acc, r) =>
+      acc + (r.registration_members ? r.registration_members.filter((m) => m.checked_in).length : 0),
+    0
+  );
+
+  const [selectedEventId, setSelectedEventId] = useState(null);
+  const [analyticsCache, setAnalyticsCache] = useState({});
+  const [loadingAnalytics, setLoadingAnalytics] = useState(false);
+
+  const loadEventAnalytics = async (evtId, forceRefresh = false) => {
+    setSelectedEventId(evtId);
+    if (!forceRefresh && analyticsCache[evtId]) {
+      return;
+    }
+
+    setLoadingAnalytics(true);
+    try {
+      const { data: regList, error } = await supabase
+        .from('registrations')
+        .select('id, registration_members(id, category, checked_in), registration_answers(answer_value, event_form_fields(id, label, field_type))')
+        .eq('event_id', evtId)
+        .limit(5000);
+
+      if (error) throw error;
+
+      const catCount = { Umum: 0, Remaja: 0, 'Sweety Kids': 0 };
+      let checkedCount = 0;
+      let notCheckedCount = 0;
+      const customFieldStats = {};
+
+      (regList || []).forEach((reg) => {
+        const mems = reg.registration_members || [];
+        const memberCount = mems.length || 1;
+
+        mems.forEach((m) => {
+          const cat = (m.category || 'Umum').trim();
+          catCount[cat] = (catCount[cat] || 0) + 1;
+          if (m.checked_in) checkedCount += 1;
+          else notCheckedCount += 1;
+        });
+
+        (reg.registration_answers || []).forEach((ans) => {
+          const field = ans.event_form_fields;
+          if (!field) return;
+          if (!['radio', 'dropdown', 'checkbox'].includes(field.field_type)) return;
+
+          if (!customFieldStats[field.id]) {
+            customFieldStats[field.id] = {
+              label: field.label,
+              counts: {},
+            };
+          }
+
+          const rawVal = String(ans.answer_value || '').trim();
+          if (!rawVal) return;
+
+          rawVal.split(', ').forEach((val) => {
+            const cleanVal = val.trim() || '(Kosong)';
+            customFieldStats[field.id].counts[cleanVal] =
+              (customFieldStats[field.id].counts[cleanVal] || 0) + memberCount;
+          });
+        });
+      });
+
+      const categoryItems = Object.entries(catCount)
+        .filter(([, val]) => val > 0)
+        .map(([label, value]) => ({ label, value }));
+
+      const attendanceItems = [
+        { label: 'Sudah Hadir', value: checkedCount },
+        { label: 'Belum Hadir', value: notCheckedCount },
+      ].filter((i) => i.value > 0);
+
+      const customCharts = Object.values(customFieldStats).map((f) => ({
+        title: f.label,
+        items: Object.entries(f.counts).map(([label, value]) => ({ label, value })),
+      }));
+
+      setAnalyticsCache((prev) => ({
+        ...prev,
+        [evtId]: {
+          totalForms: (regList || []).length,
+          totalMembers: checkedCount + notCheckedCount,
+          mealPortions: (catCount['Umum'] || 0) + (catCount['Remaja'] || 0),
+          categoryItems,
+          attendanceItems,
+          customCharts,
+        },
+      }));
+    } catch (err) {
+      console.error('Gagal memuat analitik acara:', err);
+    } finally {
+      setLoadingAnalytics(false);
+    }
+  };
+
+  const selectedEvent = events.find((e) => e.id === selectedEventId);
+  const activeStats = selectedEventId ? analyticsCache[selectedEventId] : null;
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard title="Total Jemaat (CRM)" value={contacts.length} icon={<Users className="text-blue-600" size={22} />} subtext="Terdaftar di database pusat" bg="bg-blue-50" />
         <MetricCard title="Peserta Terdaftar" value={totalRegisteredMembers} icon={<FileText className="text-teal-600" size={22} />} subtext="Dari seluruh event aktif" bg="bg-teal-50" />
-        <MetricCard title="Kehadiran (Checked-In)" value={totalCheckedIn} icon={<CheckCircle className="text-emerald-600" size={22} />} subtext={`${totalRegisteredMembers ? Math.round((totalCheckedIn/totalRegisteredMembers)*100) : 0}% Tingkat kehadiran`} bg="bg-emerald-50" />
-        <MetricCard title="Acara Aktif" value={events.filter(e => e.status === 'Aktif').length} icon={<Calendar className="text-indigo-600" size={22} />} subtext="Tersimpan di database" bg="bg-indigo-50" />
+        <MetricCard title="Kehadiran (Checked-In)" value={totalCheckedIn} icon={<CheckCircle className="text-emerald-600" size={22} />} subtext={`${totalRegisteredMembers ? Math.round((totalCheckedIn / totalRegisteredMembers) * 100) : 0}% Tingkat kehadiran`} bg="bg-emerald-50" />
+        <MetricCard title="Acara Aktif" value={events.filter((e) => e.status === 'Aktif').length} icon={<Calendar className="text-indigo-600" size={22} />} subtext="Tersimpan di database" bg="bg-indigo-50" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm space-y-4">
-          <div className="flex justify-between items-center pb-3 border-b border-slate-100">
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 md:p-5 shadow-sm flex flex-col">
+          <div className="flex justify-between items-center pb-3 border-b border-slate-100 shrink-0">
             <h3 className="font-bold text-slate-800 text-xs md:text-sm flex items-center gap-2">
               <Calendar size={18} className="text-teal-600" /> Acara Mendatang &amp; Kuota
+              <span className="text-[10px] font-medium text-slate-400 hidden sm:inline">(Klik acara untuk lihat grafik)</span>
             </h3>
             {currentRole !== 'CHECKIN_STAFF' && (
-              <button onClick={() => setActiveTab('events')} className="text-xs text-teal-600 hover:underline font-semibold">
+              <button onClick={() => setActiveTab('events')} className="text-xs text-teal-600 hover:underline font-semibold shrink-0">
                 Kelola Semua Acara →
               </button>
             )}
           </div>
 
-          <div className="space-y-3">
+          <div className="mt-3 space-y-2.5 max-h-[260px] overflow-y-auto pr-1">
             {events.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                 Belum ada acara tersimpan.
               </div>
             ) : (
-              events.map(evt => {
+              events.map((evt) => {
                 const isUnlimited = evt.capacity === null || evt.capacity === 0;
                 const pct = isUnlimited ? 0 : Math.round((evt.registered / evt.capacity) * 100);
+                const isSelected = selectedEventId === evt.id;
+
                 return (
-                  <div key={evt.id} className="p-3.5 border border-slate-100 rounded-lg hover:border-slate-300 transition bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div
+                    key={evt.id}
+                    onClick={() => loadEventAnalytics(evt.id)}
+                    className={`p-3.5 border rounded-lg cursor-pointer transition flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                      isSelected
+                        ? 'border-teal-600 bg-teal-50/60 ring-2 ring-teal-500/20'
+                        : 'border-slate-100 hover:border-teal-300 bg-slate-50/50'
+                    }`}
+                  >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-sm text-slate-900">{evt.name}</span>
                         <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-teal-100 text-teal-800">{evt.category}</span>
+                        {isSelected && (
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-600 text-white">
+                            📊 Sedang Dilihat
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 flex items-center gap-3 flex-wrap">
                         <span>📅 {formatDateDDMMYYYY(evt.date)}</span>
@@ -910,6 +1151,88 @@ function DashboardModule({ events, contacts, registrations, setActiveTab, curren
           </div>
         </div>
       </div>
+
+      {/* PANEL GRAFIK ANALITIK PER ACARA (ON-DEMAND) */}
+      {!selectedEventId ? (
+        <div className="bg-white/70 rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 flex flex-col items-center justify-center gap-1.5">
+          <BarChart3 size={28} className="text-slate-300" />
+          <p className="font-semibold text-slate-700">Grafik Analitik Per Acara</p>
+          <p className="text-slate-400">
+            Klik salah satu acara di bagian <strong>Acara Mendatang &amp; Kuota</strong> di atas untuk memuat Donut Chart peserta, konsumsi, kehadiran &amp; jawaban form.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div>
+              <h3 className="font-bold text-sm md:text-base text-slate-900 flex items-center gap-2">
+                <BarChart3 size={18} className="text-teal-600" />
+                Analitik Acara: {selectedEvent?.name}
+              </h3>
+              {activeStats && (
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {activeStats.totalForms} formulir masuk • <strong>{activeStats.totalMembers} peserta</strong> •{' '}
+                  <span className="text-emerald-700 font-semibold">🍱 {activeStats.mealPortions} porsi konsumsi</span>
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={loadingAnalytics}
+                onClick={() => loadEventAnalytics(selectedEventId, true)}
+                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"
+              >
+                <RefreshCw size={14} className={loadingAnalytics ? 'animate-spin' : ''} />
+                Refresh Grafik
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedEventId(null)}
+                className="px-3 py-2 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-600 rounded-lg text-xs font-semibold transition"
+              >
+                Tutup Grafik
+              </button>
+            </div>
+          </div>
+
+          {loadingAnalytics ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-xs text-slate-500">
+              <div className="w-7 h-7 border-4 border-teal-600 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+              Menghitung &amp; menyiapkan grafik analitik...
+            </div>
+          ) : activeStats ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <DonutChartCard
+                title="Kategori Peserta"
+                subtitle={`Umum + Remaja = ${activeStats.mealPortions} porsi konsumsi`}
+                items={activeStats.categoryItems}
+                centerLabel="Peserta"
+                centerValue={activeStats.totalMembers}
+              />
+
+              <DonutChartCard
+                title="Status Kehadiran (Check-In)"
+                subtitle="Perbandingan peserta sudah scan QR vs belum hadir"
+                items={activeStats.attendanceItems}
+                centerLabel="Total Tiket"
+                centerValue={activeStats.totalMembers}
+              />
+
+              {activeStats.customCharts.map((chart, cIdx) => (
+                <DonutChartCard
+                  key={cIdx}
+                  title={chart.title}
+                  subtitle="Dihitung berdasarkan jumlah peserta"
+                  items={chart.items}
+                  centerLabel="Peserta"
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
